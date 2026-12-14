@@ -51,18 +51,17 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
     if(country!=='NL')throw Error('Ongeldig: alleen Nederlandse factuurconcepten worden voorbereid');
     run('INSERT INTO billing_profiles VALUES(?,?,?,?,?,?) ON CONFLICT(dealer_id) DO UPDATE SET address=excluded.address,postcode=excluded.postcode,city=excluded.city,country=excluded.country,exact_ref=excluded.exact_ref',d.id,field(b.address,200),field(b.postcode,20),field(b.city,160),country,field(b.exact_ref,100));record(b.action,d.id);return {ok:true}
    }
-   case 'billing-period-create':return create({dealer_id:b.dealer_id,plan_id:b.plan_id,start:b.start});
+   case 'billing-period-create':if(b.reviewed!==true)throw Error('Ongeldige bevestiging: controleer bestaande contracten en verrekening');return create({dealer_id:b.dealer_id,plan_id:b.plan_id,start:b.start});
    case 'billing-period-renew':{
     const p=one("SELECT * FROM billing_periods WHERE id=? AND status='draft'",id(b.id));if(!p)throw Error('Onbekende periode');
+    if(one('SELECT id FROM billing_periods WHERE previous_id=?',p.id))throw Error('Ongeldig: vervolgperiode is al voorbereid; controleer de historie');
     return create({dealer_id:p.dealer_id,plan_id:p.plan_id,start:addDays(p.end,1),previous_id:p.id})
    }
    case 'billing-conversion-draft':{
-    const c=one('SELECT c.license_id,c.price_cents,c.expires,c.created_at,l.dealer_id FROM trial_conversions c JOIN licenses l ON l.id=c.license_id WHERE c.license_id=?',id(b.id));if(!c)throw Error('Onbekende omzetting');
+    const c=one('SELECT c.license_id,c.price_cents,c.expires,c.starts,l.dealer_id FROM trial_conversions c JOIN licenses l ON l.id=c.license_id WHERE c.license_id=?',id(b.id));if(!c)throw Error('Onbekende omzetting');
     const existing=one('SELECT id FROM billing_periods WHERE conversion_id=?',c.license_id);if(existing)throw Error('Ongeldig: omzetting is al verwerkt in een concept');
-    // Recover the accepted annual period from its stored inclusive end. Check leap boundaries explicitly.
-    let d=new Date(date(c.expires)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+1);d.setUTCFullYear(d.getUTCFullYear()-1);
-    let start=d.toISOString().slice(0,10);
-    if(yearEnd(start)!==c.expires)throw Error('Ongeldige periode; controleer de omzetting handmatig');
+    if(!c.starts)throw Error('Ongeldige periode: oudere omzetting zonder begindatum; controleer handmatig');
+    const start=date(c.starts);if(yearEnd(start)!==c.expires)throw Error('Ongeldige periode');
     return create({dealer_id:c.dealer_id,plan_id:'calculator',start,conversion_id:c.license_id,accepted_price:c.price_cents,accepted_end:c.expires})
    }
    case 'billing-draft-cancel':{
