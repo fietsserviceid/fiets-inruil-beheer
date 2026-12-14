@@ -52,7 +52,8 @@ function requestField(v,max,required=false){
 }
 function requestPayload(b){
  if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Ongeldige aanvraag');
- return {name:requestField(b.name,160,true),city:requestField(b.city,160,true),email:dealerEmail(requestField(b.email,254,true),true)};
+ const kind=b.kind??'annual';if(!['trial','annual'].includes(kind))throw Error('Ongeldig licentietype');
+ return {name:requestField(b.name,160,true),city:requestField(b.city,160,true),email:dealerEmail(requestField(b.email,254,true),true),kind};
 }
 function submitDealerRequest(b){
  if(b.website)throw Error('Ongeldige aanvraag');
