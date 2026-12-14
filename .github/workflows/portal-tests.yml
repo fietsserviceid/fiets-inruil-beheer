@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check portal/server.mjs && node --check portal/billing.mjs
-      - run: node --test portal/test.mjs portal/security.test.mjs
+      - run: node --test portal/test.mjs portal/security.test.mjs portal/private-backup.test.mjs
   billing-browser:
     if: github.ref == 'refs/heads/centraal-servicepakketten-facturatie'
     runs-on: ubuntu-24.04
