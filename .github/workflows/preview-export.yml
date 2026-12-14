@@ -1,0 +1,26 @@
+name: Offline beheer preview
+on:
+  push:
+    branches: [preview-beheerportaal-2026-12-14]
+    paths: ['portal/preview-export.mjs', '.github/workflows/preview-export.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node portal/preview-export.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beheerportaal-offline-preview
+          path: preview-output/
+          retention-days: 7
