@@ -58,7 +58,7 @@ export function adjustmentService(db,{uid,now,date,yearEnd,record,invoiceAmounts
      credit=money(b.credit_cents);
     }else if(kind==='upgrade'){
      if(s.kind!=='calculator'||!s.paid)throw Error('Ongeldig: overstap vereist een gecontroleerde betaalde calculatorfactuur');
-     const p=one('SELECT * FROM billing_plans WHERE id=? AND service=1',text(b.plan_id,160));if(!p)throw Error('Onbekend servicepakket');
+     const p=one('SELECT * FROM billing_plans WHERE id=? AND service=1',text(b.plan_id,160));if(!p)throw Error('Ongeldig servicepakket: kies een pakket inclusief calculator');
      const change=date(b.change_date);
      if(!['first','renewal'].includes(b.tariff))throw Error('Ongeldig tarief');
      const calc=prorata(s.net_cents,s.start,s.end,change);
@@ -79,12 +79,12 @@ export function adjustmentService(db,{uid,now,date,yearEnd,record,invoiceAmounts
    }
    case 'billing-adjustment-review':{
     if(b.confirmed!==true)throw Error('Ongeldige bevestiging');
-    const p=one("SELECT * FROM billing_adjustments WHERE id=? AND status='draft'",text(b.id,160));if(!p)throw Error('Onbekend of reeds gecontroleerd voorstel');
+    const p=one("SELECT * FROM billing_adjustments WHERE id=? AND status='draft'",text(b.id,160));if(!p)throw Error('Ongeldig: onbekend of reeds gecontroleerd voorstel');
     source(p.source_id);run("UPDATE billing_adjustments SET status='reviewed',reviewed_at=? WHERE id=?",now(),p.id);record(b.action,p.id);return {ok:true};
    }
    case 'billing-adjustment-cancel':{
     if(b.confirmed!==true)throw Error('Ongeldige bevestiging');
-    const p=one("SELECT * FROM billing_adjustments WHERE id=? AND status<>'cancelled'",text(b.id,160));if(!p)throw Error('Onbekend voorstel');
+    const p=one("SELECT * FROM billing_adjustments WHERE id=? AND status<>'cancelled'",text(b.id,160));if(!p)throw Error('Ongeldig: onbekend voorstel');
     run("UPDATE billing_adjustments SET status='cancelled' WHERE id=?",p.id);record(b.action,p.id);return {ok:true};
    }
    default:throw Error('Onbekende actie');
