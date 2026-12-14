@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {applyNotice} from './notice-proposal.mjs';
+const register={schema:'fiets-service-id-meldingen-v1',notices:[{id:'release-old',title:'Oud',body:'Oude melding'}]};
+const p=(extra={})=>({schema:'fiets-service-id-melding-voorstel-v1',status:'review_required',notice:{id:'release-new',title:'Nieuwe melding',body:'Tekst voor alle gebruikers',...extra}});
+test('append only',()=>{const r=applyNotice(register,p(),'2026-12-14T00:00:00Z');assert.deepEqual(r.notices[0],register.notices[0]);assert.equal(r.notices[1].id,'release-new');assert.equal(register.notices.length,1);assert.equal(r.notices[1].published_at,'2026-12-14T00:00:00Z')});
+test('duplicate rejected',()=>assert.throws(()=>applyNotice(register,p({id:'release-old'})),/al gepubliceerd/));
+test('invalid inputs',()=>{for(const n of [{id:'bad'},{title:' '},{body:'x'.repeat(4001)},{id:'bad/id-123'}])assert.throws(()=>applyNotice(register,p(n)))});
+test('obvious credential rejected',()=>assert.throws(()=>applyNotice(register,p({body:'github_pat_FAKE_TEST_ONLY'})),/geheim/));
+test('extra fields not copied',()=>{const r=applyNotice(register,p({unexpected:'not copied'}));assert.equal(r.notices[1].unexpected,undefined)});
