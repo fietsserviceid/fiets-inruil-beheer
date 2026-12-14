@@ -71,6 +71,18 @@ try{
  const otherYear=(await yearFilter.locator('option').evaluateAll(options=>options.map(o=>o.value))).find(v=>v!=='2027');
  if(otherYear){await yearFilter.selectOption(otherYear);assert.equal(await yearFilter.inputValue(),otherYear)}
  await page.setViewportSize({width:390,height:844});await nav('Financieel dashboard');assert.ok((await page.locator('#content').innerText()).includes('Werkelijke facturen en betalingen'));
+ await nav('Automatiseringen');
+ assert.ok((await page.locator('#content').innerText()).includes('PRODUCTIE GEBLOKKEERD'));
+ const mailRow=page.locator('#content tbody tr').filter({hasText:'Automatische factuurmail'});
+ assert.equal(await mailRow.count(),1);
+ page.once('dialog',d=>d.accept());await mailRow.getByRole('button',{name:'Wensen voor later',exact:true}).click();
+ await mailRow.getByRole('button',{name:'Voorkeur uitzetten',exact:true}).waitFor();
+ assert.ok((await mailRow.innerText()).includes('Geblokkeerd'));
+ await page.reload();await page.locator('#layout').waitFor({state:'visible'});await nav('Automatiseringen');
+ await mailRow.getByRole('button',{name:'Voorkeur uitzetten',exact:true}).waitFor();
+ page.once('dialog',d=>d.accept());await mailRow.getByRole('button',{name:'Voorkeur uitzetten',exact:true}).click();
+ await mailRow.getByRole('button',{name:'Wensen voor later',exact:true}).waitFor();
+ assert.ok((await page.locator('#content').innerText()).includes('Wijzigingshistorie'));
  await nav('Servicepakketten');assert.equal(await page.locator('#content tbody tr').count(),5);
  assert.deepEqual(errors,[]);
  console.log('Browsercontrole geslaagd: aanmelding, servicepakketten, abonnement, factuurinstellingen, conceptcontrole en Exact-voorbereiding.');
