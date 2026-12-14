@@ -195,6 +195,34 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.equal(inspect.prepare('SELECT count(*) AS n FROM billing_reviews WHERE draft_id=?').get(first.draft_id).n,2);
  assert.equal((await call('/api/action',{action:'billing-draft-review',id:cDraft.draft_id,confirmed:true},false)).status,401);
 
+ // Credit proposals and service upgrades never issue financial documents or change licenses.
+ const sourcePayload={action:'billing-source-create',dealer_id,reference:'VOORBEELD-2027-01',invoice_date:'2027-01-01',kind:'calculator',start:'2027-01-01',end:'2027-12-31',net_cents:9900,paid:true,no_external_credits:true,confirmed:true};
+ assert.equal((await call('/api/action',sourcePayload,false)).status,401);
+ assert.equal((await call('/api/action',{...sourcePayload,no_external_credits:false})).status,400);
+ assert.equal((await call('/api/action',{...sourcePayload,reference:'TEST-FSI-2027-000001'})).status,400);
+ const src=await a(sourcePayload);
+ assert.equal((await call('/api/action',{...sourcePayload,reference:'voorbeeld-2027-01'})).status,409);
+ const upgradePayload={action:'billing-adjustment-create',source_id:src.id,kind:'upgrade',reason:'Fictieve overstap',plan_id:'starly',tariff:'first',change_date:'2027-07-01',confirmed:true};
+ assert.equal((await call('/api/action',{...upgradePayload,change_date:'2028-01-01'})).status,400);
+ assert.equal((await call('/api/action',{...upgradePayload,plan_id:'calculator'})).status,400);
+ const up=await a(upgradePayload);
+ assert.equal(up.upgrade.total_days,365);assert.equal(up.upgrade.remaining_days,184);
+ assert.equal(up.credit.net_cents,4991);assert.equal(up.credit.vat_cents,1048);assert.equal(up.credit.total_cents,6039);
+ assert.equal(up.upgrade.package.net_cents,29500);assert.equal(up.upgrade.package.total_cents,35695);
+ assert.equal(up.upgrade.balance.total_cents,29656);assert.equal(up.upgrade.end,'2028-06-30');
+ const duplicate=await call('/api/action',upgradePayload);assert.ok([400,409].includes(duplicate.status));
+ const creditPayload={action:'billing-adjustment-create',source_id:src.id,kind:'credit',reason:'Fictieve correctie',confirmed:true};
+ assert.equal((await call('/api/action',{...creditPayload,credit_cents:4910})).status,400);
+ const credit=await a({...creditPayload,credit_cents:4909});assert.equal(credit.credit.total_cents,5940);
+ assert.equal((await call('/api/action',{...creditPayload,credit_cents:1})).status,400);
+ assert.equal((await call('/api/action',{action:'billing-adjustment-review',id:up.id,confirmed:false})).status,400);
+ await a({action:'billing-adjustment-review',id:up.id,confirmed:true});
+ let adj=(await call('/api/state')).data.billing.adjustments;assert.equal(adj.sources.find(s=>s.id===src.id).available_cents,0);assert.equal(adj.proposals.find(p=>p.id===up.id).status,'reviewed');
+ await a({action:'billing-adjustment-cancel',id:credit.id,confirmed:true});
+ adj=(await call('/api/state')).data.billing.adjustments;assert.equal(adj.sources.find(s=>s.id===src.id).available_cents,4909);assert.equal(adj.proposals.find(p=>p.id===credit.id).status,'cancelled');
+ const unpaid=await a({...sourcePayload,reference:'VOORBEELD-2027-02',paid:false});
+ assert.equal((await call('/api/action',{...upgradePayload,source_id:unpaid.id})).status,400);
+ assert.equal((await call('/api/state')).data.billing.drafts.length,3);
  assert.equal(billing.drafts.find(x=>x.id===second.draft_id).status,'cancelled');
  assert.equal(inspect.prepare('SELECT digest FROM licenses WHERE id=?').get(trialId).digest,original);
  assert.equal((await trialCheck(buy.device)).kind,'annual');
