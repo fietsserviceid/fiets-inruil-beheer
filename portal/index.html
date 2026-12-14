@@ -57,7 +57,7 @@ function renderDealerRequests(){
  if(!list.length)card.append(E('p',demo?'De demomodus ontvangt geen echte aanvragen.':'Er zijn geen openstaande aanvragen.'));
  for(const x of list){
   const c=E('div',null,'card');c.append(E('h3',x.name),E('p',x.id+' · '+new Date(x.created_at).toLocaleString('nl-NL'),'muted'));
-  for(const [label,key] of [['Plaats','city'],['E-mail','email']])c.append(E('p',label+': '+(x[key]||'—')));
+  for(const [label,key] of [['Plaats','city'],['E-mail','email']])c.append(E('p',label+': '+(x[key]||'—')));c.append(E('p','Gewenste licentie: '+(x.kind==='trial'?'Gratis proeflicentie – 7 dagen':'Jaarlicentie')));
   c.append(group(B('Beoordelen en licentie aanmaken',()=>approveDealerRequest(x)),B('Afwijzen en verwijderen',()=>perform({action:'dealer-request-reject',id:x.id},'Deze aanvraag definitief verwijderen?'),'secondary')));card.append(c);
  }
  return card;
