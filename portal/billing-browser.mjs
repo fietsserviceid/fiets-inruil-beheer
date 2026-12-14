@@ -61,7 +61,17 @@ try{
  assert.ok((await page.locator('#content').innerText()).includes('296,56'));
  await button('Bekijken').click();await page.locator('dialog[open]').getByText('CONCEPT – NIET BOEKEN, BETALEN OF VERSTUREN',{exact:true}).waitFor();await page.locator('dialog[open]').getByRole('button',{name:'Sluiten',exact:true}).click();
  page.once('dialog',d=>d.accept());await button('Controleren').click();await page.getByText('Gecontroleerd voorstel',{exact:true}).waitFor();
- await page.setViewportSize({width:390,height:844});await nav('Servicepakketten');assert.equal(await page.locator('#content tbody tr').count(),5);
+ await nav('Financieel dashboard');
+ assert.ok((await page.locator('#content').innerText()).includes('295,00'));
+ assert.ok((await page.locator('#content').innerText()).includes('356,95'));
+ assert.ok((await page.locator('#content').innerText()).includes('296,56'));
+ assert.ok((await page.locator('#content').innerText()).includes('Onbekend – Exact niet gekoppeld'));
+ const yearFilter=page.locator('#content select');
+ await yearFilter.selectOption('2027');assert.ok((await page.locator('#content').innerText()).includes('295,00'));
+ const otherYear=(await yearFilter.locator('option').evaluateAll(options=>options.map(o=>o.value))).find(v=>v!=='2027');
+ if(otherYear){await yearFilter.selectOption(otherYear);assert.equal(await yearFilter.inputValue(),otherYear)}
+ await page.setViewportSize({width:390,height:844});await nav('Financieel dashboard');assert.ok((await page.locator('#content').innerText()).includes('Werkelijke facturen en betalingen'));
+ await nav('Servicepakketten');assert.equal(await page.locator('#content tbody tr').count(),5);
  assert.deepEqual(errors,[]);
  console.log('Browsercontrole geslaagd: aanmelding, servicepakketten, abonnement, factuurinstellingen, conceptcontrole en Exact-voorbereiding.');
 }finally{
