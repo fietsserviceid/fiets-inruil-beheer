@@ -6,9 +6,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   issues: write
-  pull-requests: write
 
 concurrency:
   group: beheer-codes
@@ -16,19 +15,15 @@ concurrency:
 
 jobs:
   process:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && contains(join(github.event.issue.labels.*.name, ','), 'beheer')) }}
+    # Only the repository owner may process owner-authored issues; public input is never privileged.
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && (github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner && contains(github.event.issue.labels.*.name, 'beheer'))) }}
     runs-on: ubuntu-latest
 
     steps:
-      - name: Auto-label beheer bij [Codes] in titel
-        if: ${{ github.event_name == 'issues' && startsWith(github.event.issue.title, '[Codes]') }}
-        uses: actions-ecosystem/action-add-labels@v1
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          labels: "beheer"
-
       - name: Checkout beheer-repo
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Checkout calculator-repo (target)
         uses: actions/checkout@v4
@@ -59,43 +54,7 @@ jobs:
         uses: zentered/issue-forms-body-parser@v2.0.0
 
       # ----------------------------------------------------------------------------
-      # NIEUW: Automatisch een comment met alle vrije codes bij Assign-issues
-      # ----------------------------------------------------------------------------
-      - name: List free codes (auto-comment for assign issues)
-        if: ${{ github.event_name == 'issues' && (contains(join(github.event.issue.labels.*.name, ','), 'codes:assign') || github.event.action == 'labeled') }}
-        id: listfree
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            try {
-              const raw = fs.readFileSync('target/codes.json', 'utf8');
-              const data = JSON.parse(raw);
-              if (!data.codes || !Array.isArray(data.codes)) {
-                core.setFailed("codes.json bevat geen 'codes' array");
-                return;
-              }
-              const free = data.codes.filter(c => !c.issued_to).map(c => c.code);
-              let body;
-              if (!free.length) {
-                body = '⚠️ Er zijn momenteel **geen vrije codes** beschikbaar.\n' +
-                       'Je kunt er nieuwe genereren via: *Codes – Refill (genereren)*.';
-              } else {
-                body = '🔎 **Vrije codes die je kunt toewijzen ('+free.length+')**:\n\n' +
-                       free.map(c => '- `'+c+'`').join('\n') +
-                       '\n\n👉 Plak de gewenste code in het veld **Specifieke bestaande codes** als je een specifieke code wilt toewijzen.';
-              }
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body: body
-              });
-            } catch (e) {
-              core.setFailed('Kon target/codes.json niet lezen: '+ e.message);
-            }
-
-      # ----------------------------------------------------------------------------
+      # Public issue comments must never contain installation codes.
       # HOOFDLOGICA: refill / assign / block / unblock / status / verval / release / dealer:upsert
       # ----------------------------------------------------------------------------
       - name: Run manage (full logic)
@@ -112,6 +71,7 @@ jobs:
 
           cat > manage.js <<'NODE'
           const fs = require('fs');
+          const { randomInt } = require('node:crypto');
 
           const nowIso = new Date().toISOString();
           const codesPath   = 'codes.json';
@@ -157,18 +117,19 @@ jobs:
           // REFILL
           if (labels.includes('codes:refill')) {
             const count  = toInt(byTitle('Aantal te genereren'), 200);
+            if(count>1000)throw new Error('Maximaal 1000 codes per aanvraag');
             const dmyRaw = byTitle('Vervaldatum (dd-mm-jjjj, optioneel)');
             const expires = dmyRaw || null;
 
             const pastedRaw = byTitle('Eigen codes (optioneel, één per regel)');
             const pasted = pastedRaw ? pastedRaw.split(/\r?\n/).map(s=>s.trim().toUpperCase()).filter(s=>s && !isNoResponse(s)) : [];
 
-            const pick = s => s[Math.floor(Math.random()*s.length)];
+            const pick = s => s[randomInt(s.length)];
             const genCode = () => { const AL='ABCDEFGHJKLMNPQRSTUVWXYZ0123456789'; const blk=()=>Array.from({length:4},()=>pick(AL)).join(''); return `FSID-${blk()}-${blk()}-${blk()}`; };
             const source = pasted.length ? pasted : Array.from({length:count}, genCode);
 
-            const bad  = source.filter(c => !CODE_REGEX.test(c)); if (bad.length) throw new Error(`Fout code-format: ${bad.join(', ')}`);
-            const dups = source.filter(c => existing.has(c));    if (dups.length) throw new Error(`Dubbele codes t.o.v. bestaande set: ${dups.join(', ')}`);
+            const bad  = source.filter(c => !CODE_REGEX.test(c)); if (bad.length) throw new Error('Ongeldig codeformaat');
+            const dups = source.filter(c => existing.has(c));    if (dups.length) throw new Error('Dubbele codes in aanvraag of bestaande set');
 
             for (const code of source) { list.push({ code, active:true, note:"", expires, issued_to:null, issued_at:null }); existing.add(code); }
             msg = `chore(codes): refill +${source.length}`; changed = true;
@@ -178,7 +139,7 @@ jobs:
           if (labels.includes('codes:assign')) {
             const dealerId = byTitle('Dealer ID'); if (!dealerId) throw new Error('Dealer ID ontbreekt.');
             const dealers  = readJson(dealersPath, []);
-            const dealer   = dealers.find(d => d.dealerId === dealerId); if (!dealer) throw new Error(`Dealer niet gevonden: ${dealerId}`);
+            const dealer   = dealers.find(d => d.dealerId === dealerId); if (!dealer) throw new Error('Dealer niet gevonden');
 
             const want  = toInt(byTitle('Aantal codes toe te wijzen'), 1);
             const exp   = byTitle('Vervaldatum (dd-mm-jjjj, optioneel)'); const expAssign = exp || null;
@@ -187,16 +148,16 @@ jobs:
 
             let toAssign = [];
             if (fixed.length) {
-              const bad = fixed.filter(c => !CODE_REGEX.test(c)); if (bad.length) throw new Error(`Fout code-format: ${bad.join(', ')}`);
+              const bad = fixed.filter(c => !CODE_REGEX.test(c)); if (bad.length) throw new Error('Ongeldig codeformaat');
               for (const val of fixed) {
-                const entry = list.find(e => e && e.code === val); if (!entry) throw new Error(`Code niet gevonden: ${val}`); if (entry.issued_to) throw new Error(`Code al toegewezen: ${val}`); toAssign.push(entry);
+                const entry = list.find(e => e && e.code === val); if (!entry) throw new Error('Code niet gevonden'); if (entry.issued_to) throw new Error('Code al toegewezen'); toAssign.push(entry);
               }
             } else {
               toAssign = list.filter(e=>e && !e.issued_to).slice(0, want); if (toAssign.length < want) throw new Error(`Onvoldoende vrije codes (gevonden: ${toAssign.length})`);
             }
 
             toAssign.forEach(e=>{ e.issued_to = dealerId; e.issued_at = nowIso; if (expAssign!==null) e.expires = expAssign; });
-            msg = `chore(codes): assigned ${toAssign.length} to ${dealerId}`; changed = true;
+            msg = `chore(codes): assigned ${toAssign.length}`; changed = true;
           }
 
           // BLOCK / UNBLOCK
@@ -208,10 +169,10 @@ jobs:
             let targets = [];
             if (fixedRaw) {
               const fixed = fixedRaw.split(/\r?\n/).map(s=>s.trim().toUpperCase()).filter(Boolean);
-              const bad = fixed.filter(c=>!CODE_REGEX.test(c)); if (bad.length) throw new Error(`Fout code-format: ${bad.join(', ')}`);
-              for (const val of fixed) { const entry = list.find(e=>e && e.code===val); if (!entry) throw new Error(`Code niet gevonden: ${val}`); targets.push(entry); }
+              const bad = fixed.filter(c=>!CODE_REGEX.test(c)); if (bad.length) throw new Error('Ongeldig codeformaat');
+              for (const val of fixed) { const entry = list.find(e=>e && e.code===val); if (!entry) throw new Error('Code niet gevonden'); targets.push(entry); }
             } else if (dealerId && allFlag) {
-              targets = list.filter(e=>e && e.issued_to===dealerId); if (!targets.length) throw new Error(`Geen codes gevonden voor dealer: ${dealerId}`);
+              targets = list.filter(e=>e && e.issued_to===dealerId); if (!targets.length) throw new Error('Geen codes gevonden voor dealer');
             } else { throw new Error('Geen doelcodes opgegeven.'); }
 
             let affected=0; targets.forEach(e=>{ if (!!e.active !== makeActive) { e.active = makeActive; affected++; } });
@@ -224,17 +185,17 @@ jobs:
           if (labels.includes('codes:status')) {
             const codeId = byTitle('Code ID of code waarde'); const newStatus = byTitle('Nieuwe status'); const notesRaw = byTitle('Notities (optioneel)');
             if (!codeId) throw new Error('Code ID ontbreekt.'); if (!newStatus) throw new Error('Nieuwe status ontbreekt.');
-            const entry = list.find(e=>e && e.code===codeId); if (!entry) throw new Error(`Code niet gevonden: ${codeId}`);
-            entry.active = newStatus.toLowerCase()==='actief'; if (notesRaw) entry.note = notesRaw; msg = `chore(codes): status updated for ${entry.code}`; changed = true;
+            const entry = list.find(e=>e && e.code===codeId); if (!entry) throw new Error('Code niet gevonden');
+            entry.active = newStatus.toLowerCase()==='actief'; if (notesRaw) entry.note = notesRaw; msg = 'chore(codes): status updated'; changed = true;
           }
 
           // VERVALDATUM
           if (labels.includes('codes:verval')) {
             const codeId = byTitle('Code ID of code waarde'); const newExp = byTitle('Nieuwe vervaldatum (dd-mm-jjjj)');
             if (!codeId) throw new Error('Code ID ontbreekt.'); if (!newExp) throw new Error('Nieuwe datum ontbreekt.');
-            const entry = list.find(e=>e && e.code===codeId); if (!entry) throw new Error(`Code niet gevonden: ${codeId}`);
+            const entry = list.find(e=>e && e.code===codeId); if (!entry) throw new Error('Code niet gevonden');
             if (!isDMY(newExp)) throw new Error('Gebruik formaat dd-mm-jjjj.');
-            entry.expires = newExp; msg = `chore(codes): vervaldatum aangepast voor ${entry.code}`; changed = true;
+            entry.expires = newExp; msg = 'chore(codes): vervaldatum aangepast'; changed = true;
           }
 
           // RELEASE
@@ -244,10 +205,10 @@ jobs:
             let targets = [];
             if (fixedRaw) {
               const fixed = fixedRaw.split(/\r?\n/).map(s=>s.trim().toUpperCase()).filter(Boolean);
-              const bad = fixed.filter(c=>!CODE_REGEX.test(c)); if (bad.length) throw new Error(`Fout code-format: ${bad.join(', ')}`);
-              for (const val of fixed) { const entry = list.find(e=>e && e.code===val); if (!entry) throw new Error(`Code niet gevonden: ${val}`); if (!entry.issued_to) throw new Error(`Code is al vrij: ${val}`); targets.push(entry); }
+              const bad = fixed.filter(c=>!CODE_REGEX.test(c)); if (bad.length) throw new Error('Ongeldig codeformaat');
+              for (const val of fixed) { const entry = list.find(e=>e && e.code===val); if (!entry) throw new Error('Code niet gevonden'); if (!entry.issued_to) throw new Error('Code is al vrij'); targets.push(entry); }
             } else if (dealerId && allFlag) {
-              targets = list.filter(e=>e && e.issued_to===dealerId); if (!targets.length) throw new Error(`Geen toegewezen codes gevonden voor dealer: ${dealerId}`);
+              targets = list.filter(e=>e && e.issued_to===dealerId); if (!targets.length) throw new Error('Geen toegewezen codes gevonden voor dealer');
             } else { throw new Error('Geen doelcodes opgegeven.'); }
             targets.forEach(e=>{ e.issued_to=null; e.issued_at=null; });
             msg = `chore(codes): released ${targets.length} codes`; changed = changed || (targets.length>0);
@@ -261,7 +222,7 @@ jobs:
             const dealers = readJson(dealersPath, []); const i = dealers.findIndex(d=>d.dealerId===dealerId);
             const obj = { dealerId, name: naam||'', email: email||'', phone: tel||'', address: adres, notes, updatedAt: nowIso };
             if (i>=0) dealers[i] = { ...dealers[i], ...obj }; else dealers.push({ createdAt: nowIso, ...obj });
-            writeJson(dealersPath, dealers); msg = `chore(dealer): upsert ${dealerId}`; changed = true;
+            writeJson(dealersPath, dealers); msg = 'chore(dealer): upsert'; changed = true;
           }
 
           // SAVE
