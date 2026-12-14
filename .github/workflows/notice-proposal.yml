@@ -1,0 +1,53 @@
+name: Mededeling - maak controleerbare PR
+on:
+  workflow_dispatch:
+    inputs:
+      proposal:
+        description: 'JSON-melding uit het beheerportaal (uitsluitend openbare tekst)'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: calculator-notice-proposal
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/notice-proposal.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          repository: fietsserviceid/fiets-inruil-calculator
+          ref: main
+          path: target
+          token: ${{ secrets.TARGET_REPO_PAT }}
+          persist-credentials: false
+      - name: Validate public notice
+        env:
+          NOTICE_PROPOSAL: ${{ inputs.proposal }}
+        run: |
+          node scripts/notice-proposal.mjs target/notices.json
+          git -C target diff --check
+          test "$(git -C target diff --name-only)" = notices.json
+      - name: Create review PR, never merge automatically
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.TARGET_REPO_PAT }}
+          path: target
+          add-paths: notices.json
+          branch: melding/voorstel-${{ github.run_id }}
+          commit-message: 'Nieuwe openbare mededeling'
+          title: 'Nieuwe openbare mededeling'
+          body: |
+            Controleer de tekst in notices.json voordat je samenvoegt.
+            Geen licentiegegevens of rekenfactoren zijn gewijzigd.
+          draft: true
