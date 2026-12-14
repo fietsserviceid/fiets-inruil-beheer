@@ -1,0 +1,53 @@
+name: Rekeninstellingen - maak controleerbare PR
+on:
+  workflow_dispatch:
+    inputs:
+      proposal:
+        description: 'JSON-rekenvoorstel uit centraal beheer'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: calculator-settings-proposal
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/settings-proposal.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          repository: fietsserviceid/fiets-inruil-calculator
+          ref: main
+          path: target
+          token: ${{ secrets.TARGET_REPO_PAT }}
+          persist-credentials: false
+      - name: Validate current settings
+        env:
+          SETTINGS_PROPOSAL: ${{ inputs.proposal }}
+        run: |
+          node scripts/settings-proposal.mjs target/data.json
+          git -C target diff --check
+          test "$(git -C target diff --name-only)" = data.json
+      - name: Create review PR
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.TARGET_REPO_PAT }}
+          path: target
+          add-paths: data.json
+          branch: rekenen/voorstel-${{ github.run_id }}
+          commit-message: 'Rekeninstellingen: gecontroleerd voorstel'
+          title: 'Rekeninstellingen: gecontroleerd voorstel'
+          body: |
+            Controleer de nieuwe rekeninstellingen en hun effect voordat je samenvoegt.
+            Geen licentiegegevens gewijzigd. Factoren zijn beleidswaarden, geen marktvalidatie.
+          draft: true
