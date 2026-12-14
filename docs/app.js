@@ -42,6 +42,10 @@ async function verifyTOTP(){
   if(code===valid){
     document.getElementById('totp-screen').style.display='none';
     document.getElementById('app').style.display='block';
+    // Navigation preference only; never use URL parameters as authentication.
+    const destination=new URLSearchParams(location.search).get('onderdeel');
+    if(destination==='dealers')showDealers();
+    if(destination==='licenties')showCodes();
   }else{
     document.getElementById('totp-msg').textContent='Ongeldige code';
   }
