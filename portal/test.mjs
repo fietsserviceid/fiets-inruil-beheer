@@ -149,6 +149,12 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.equal(saved.snapshot.dealer.address,'Voorbeeldstraat 1');
  assert.equal(saved.snapshot.seller.name,'Fictieve testleverancier');
  assert.equal(saved.snapshot.exact_status,'niet gekoppeld');
+ assert.equal(saved.snapshot.plan_id,'intro');assert.equal(saved.snapshot.lines[0].line_net_cents,29500);
+ const printPath='/api/billing/print/'+first.draft_id;
+ assert.equal((await fetch(origin+printPath)).status,401);
+ const print=await fetch(origin+printPath,{headers:{Cookie:cookie}});
+ assert.equal(print.status,200);assert.equal(print.headers.get('cache-control'),'no-store');
+ assert.match(await print.text(),/CONCEPT – NIET BETALEN/);
  assert.equal(saved.snapshot.exact_mapping.accountant_confirmed,true);
  assert.equal((await call('/api/action',{action:'billing-draft-review',id:first.draft_id,confirmed:true})).status,400);
  assert.equal((await call('/api/action',{action:'billing-draft-cancel',id:first.draft_id})).status,400);
@@ -158,6 +164,7 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.equal(updated.settings.exact_confirmed,false);
  assert.deepEqual(updated.reviews.find(x=>x.id===review.review_id),saved);
  await a({action:'billing-draft-reopen',id:first.draft_id});
+ assert.equal((await fetch(origin+printPath,{headers:{Cookie:cookie}})).status,404);
  assert.equal((await call('/api/state')).data.billing.reviews.length,0);
  const checkedAgain=await a({action:'billing-draft-review',id:first.draft_id,confirmed:true});
  assert.notEqual(checkedAgain.review_id,review.review_id);
