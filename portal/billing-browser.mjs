@@ -73,7 +73,7 @@ try{
  await page.setViewportSize({width:390,height:844});await nav('Financieel dashboard');assert.ok((await page.locator('#content').innerText()).includes('Werkelijke facturen en betalingen'));
  await nav('Automatiseringen');
  assert.ok((await page.locator('#content').innerText()).includes('PRODUCTIE GEBLOKKEERD'));
- const mailRow=page.locator('#content tbody tr').filter({hasText:'Automatische factuurmail Definitieve factuur'});
+ const mailRow=page.locator('#content tbody tr').filter({hasText:'Automatische factuurmail'}).filter({has:page.getByRole('button',{name:/^(Wensen voor later|Voorkeur uitzetten)$/})});
  assert.equal(await mailRow.count(),1);
  page.once('dialog',d=>d.accept());await mailRow.getByRole('button',{name:'Wensen voor later',exact:true}).click();
  await mailRow.getByRole('button',{name:'Voorkeur uitzetten',exact:true}).waitFor();
