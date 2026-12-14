@@ -179,13 +179,61 @@ async function showCodes(){ document.getElementById('dealers-screen').style.disp
 function setCodesStatus(m){ document.getElementById('codes-status').textContent=m||''; }
 function escapeHtml(s){ return s ? String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m])) : ''; }
 function ghCodesUrl(){ return `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}?ref=${GH.branch}`; }
-async function loadCodesFromGitHub(){ try{ setCodesStatus('Laden...'); const res=await fetch(ghCodesUrl(),{headers:ghHeaders()}); if(!res.ok){ const txt=await res.text(); throw new Error('GET codes: '+res.status+' '+txt); } const data=await res.json(); CODES_SHA=data.sha; const content=atob(data.content.replace(/\n/g,'')); CODES_FULL=JSON.parse(content); CODES_VIEW=[...CODES_FULL.codes]; renderDealerDatalist(); renderCodes(CODES_VIEW); document.getElementById('codes-meta').textContent=`version: ${CODES_FULL.version} • price_eur_per_year: €${CODES_FULL.price_eur_per_year}`; setCodesStatus('Gereed.'); }catch(e){ console.error(e); setCodesStatus('Kon codes.json niet laden: '+e.message); }}
+async function loadCodesFromGitHub(){ try{ setCodesStatus('Laden...'); const res=await fetch(ghCodesUrl(),{headers:ghHeaders()}); if(!res.ok){ const txt=await res.text(); throw new Error('GET codes: '+res.status+' '+txt); } const data=await res.json(); CODES_SHA=data.sha; const content=atob(data.content.replace(/\n/g,'')); CODES_FULL=JSON.parse(content); CODES_VIEW=[...CODES_FULL.codes]; renderDealerDatalist(); filterCodes(); document.getElementById('codes-meta').textContent=`version: ${CODES_FULL.version} • price_eur_per_year: €${CODES_FULL.price_eur_per_year}`; setCodesStatus('Gereed.'); }catch(e){ console.error(e); setCodesStatus('Kon codes.json niet laden: '+e.message); }}
+// Renewal overview: civil calendar dates in the Netherlands, never expose codes in drafts.
+function licenseToday(date=new Date()){
+ const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date).map(x=>[x.type,x.value]));
+ return p.year+'-'+p.month+'-'+p.day;
+}
+function licenseDate(v){
+ if(typeof v!=='string')return null;
+ const dutch=/^(\d{2})-(\d{2})-(\d{4})$/.exec(v);
+ if(dutch)v=dutch[3]+'-'+dutch[2]+'-'+dutch[1];
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)return null;
+ return v;
+}
+function licenseStatus(entry,today=licenseToday()){
+ if(entry.active!==true)return {key:'inactive',label:'Inactief',days:null};
+ const raw=entry.expires??entry.valid_until,expiry=licenseDate(raw);
+ if(!raw)return {key:'unknown',label:'Geen centrale vervaldatum',days:null};
+ if(!expiry)return {key:'unknown',label:'Controleer vervaldatum',days:null};
+ const days=Math.round((Date.parse(expiry)-Date.parse(today))/86400000);
+ return {key:days<0?'expired':days<=7?'7':days<=14?'14':days<=30?'30':'valid',label:days<0?'Verlopen':days===0?'Verloopt vandaag':days+' dagen',days,expiry};
+}
+function nextLicenseYear(expiry,today=licenseToday()){
+ const old=licenseDate(expiry),start=old&&old>today?old:today;
+ const [y,m,d]=start.split('-').map(Number),last=new Date(Date.UTC(y+1,m,0)).getUTCDate();
+ return (y+1)+'-'+String(m).padStart(2,'0')+'-'+String(Math.min(d,last)).padStart(2,'0');
+}
+function refreshLicenseOverview(){
+ const el=document.getElementById('renewalSummary');if(!el||!CODES_FULL)return;
+ const counts={expired:0,'7':0,'14':0,'30':0,valid:0,unknown:0,inactive:0};
+ for(const c of CODES_FULL.codes)counts[licenseStatus(c).key]++;
+ el.textContent='Verlopen: '+counts.expired+' · 0–7 dagen: '+counts['7']+' · 8–14 dagen: '+counts['14']+' · 15–30 dagen: '+counts['30']+' · >30 dagen: '+counts.valid+' · Onbekende datum: '+counts.unknown+' · Inactief: '+counts.inactive;
+}
+function prepareRenewal(entry){
+ if(entry.active!==true){alert('Activeer deze licentie niet automatisch; controleer eerst de dealer.');return}
+ const old=entry.expires??entry.valid_until;
+ if(!licenseDate(old)){alert('Geen betrouwbare vervaldatum. Controleer de huidige licentie en vul eerst handmatig de datum in.');return}
+ const next=nextLicenseYear(old);
+ if(!confirm('Verleng deze licentie tot en met '+next+'? De wijziging wordt pas definitief na Opslaan naar GitHub.'))return;
+ entry.expires=next;filterCodes();setCodesStatus('Verlenging voorbereid; sla op naar GitHub.');
+}
+function draftRenewal(entry){
+ const st=licenseStatus(entry);if(!st.expiry||entry.active!==true)return;
+ const dealer=String(entry.note||'').trim();
+ const subject=st.days<0?'Verlenging Fiets Service ID licentie':'Fiets Service ID licentie verlengen';
+ const body='Beste '+(dealer||'dealer')+',\n\n'+(st.days<0?'Uw licentie is verlopen op ':'Uw licentie is geldig tot en met ')+st.expiry.split('-').reverse().join('-')+'. Wilt u uw licentie verlengen? Neem dan contact op met Fiets Service ID. Uw bestaande installatiecode kan behouden blijven.\n\nMet vriendelijke groet,\nFiets Service ID';
+ document.getElementById('renewalDraftText').value='Onderwerp: '+subject+'\n\n'+body;
+ document.getElementById('renewalDraft').showModal();
+}
 function renderCodes(list){
   const tbody=document.querySelector('#codesTable tbody');tbody.replaceChildren();
+  refreshLicenseOverview();
   for(const entry of list){
     const row=document.createElement('tr'),codeCell=document.createElement('td');
     codeCell.style.fontFamily='monospace';codeCell.textContent=String(entry.code??'');row.appendChild(codeCell);
-    for(const [field,type,value] of [['note','text',entry.note??''],['active','checkbox',entry.active],['expires','date',String(entry.expires??'').slice(0,10)]]){
+    for(const [field,type,value] of [['note','text',entry.note??''],['active','checkbox',entry.active],['expires','date',licenseDate(entry.expires??entry.valid_until)??'']]){
       const td=document.createElement('td'),input=document.createElement('input');
       input.type=type;input.dataset.field=field;input.dataset.code=String(entry.code??'');
       if(type==='checkbox'){input.checked=!!value;td.style.textAlign='center'}else{input.value=String(value);if(field==='note'){input.setAttribute('list','dealerNames');input.style.width='95%'}}
@@ -193,9 +241,12 @@ function renderCodes(list){
       if(type!=='checkbox')input.addEventListener('input',onCodeFieldChange);
       td.appendChild(input);row.appendChild(td);
     }
-    tbody.appendChild(row);
+    const statusCell=document.createElement('td'),st=licenseStatus(entry);statusCell.textContent=st.label;row.appendChild(statusCell);
+    const actions=document.createElement('td');
+    if(st.expiry&&entry.active===true){for(const [label,fn] of [['+ 1 jaar',()=>prepareRenewal(entry)],['Mailconcept',()=>draftRenewal(entry)]]){const btn=document.createElement('button');btn.type='button';btn.className='btn-secondary';btn.textContent=label;btn.addEventListener('click',fn);actions.appendChild(btn)}}
+    row.appendChild(actions);tbody.appendChild(row);
   }
 }
-function onCodeFieldChange(e){ const field=e.target.getAttribute('data-field'); const code=e.target.getAttribute('data-code'); const obj=CODES_FULL?.codes?.find(x=>x.code===code); if(!obj) return; if(field==='active'){ obj.active=e.target.checked; } else if(field==='note'){ const val=e.target.value; const n=String(val||'').toLowerCase(); const ok=(DEALERS_LIST||[]).some(d=> (d.active!==false) && String(d.name||'').toLowerCase()===n); if(!ok){ e.target.setCustomValidity('Kies een dealer uit de lijst'); e.target.reportValidity(); return; } e.target.setCustomValidity(''); obj.note=val; } else if(field==='expires'){ obj.expires=e.target.value? e.target.value:null; } }
-function filterCodes(){ const q=document.getElementById('codesSearch').value.toLowerCase(); if(!CODES_FULL) return; CODES_VIEW=CODES_FULL.codes.filter(c=> String(c.code||'').toLowerCase().includes(q) || String(c.note||'').toLowerCase().includes(q)); renderCodes(CODES_VIEW); }
-async function saveCodesToGitHub(){ if(!CODES_FULL){ alert('Nog geen codes geladen.'); return; } const t=ghTokenMemory; if(!t){ alert('Voer eerst je GitHub token in bij Instellingen.'); return; } try{ setCodesStatus('Opslaan...'); const newObj={ price_eur_per_year:CODES_FULL.price_eur_per_year, version:CODES_FULL.version+1, codes:CODES_FULL.codes }; const jsonStr=JSON.stringify(newObj,null,2)+'\n'; const b64=btoa(unescape(encodeURIComponent(jsonStr))); const url=`https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}`; const body={ message:'Fiets Service ID beheer: update codes.json (active/expires/note)', content:b64, sha:CODES_SHA, branch:GH.branch }; const res=await fetch(url,{method:'PUT',headers:{...ghHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)}); if(!res.ok){ const txt=await res.text(); throw new Error('PUT codes: '+res.status+' '+txt); } const result=await res.json(); CODES_SHA=result.content.sha; CODES_FULL.version=newObj.version; document.getElementById('codes-meta').textContent=`version: ${CODES_FULL.version} • price_eur_per_year: €${CODES_FULL.price_eur_per_year}`; setCodesStatus('Opgeslagen ✔'); }catch(e){ console.error(e); setCodesStatus('Opslaan mislukt: '+e.message); }}
+function onCodeFieldChange(e){ const field=e.target.getAttribute('data-field'); const code=e.target.getAttribute('data-code'); const obj=CODES_FULL?.codes?.find(x=>x.code===code); if(!obj) return; if(field==='active'){ obj.active=e.target.checked; } else if(field==='note'){ const val=e.target.value; const n=String(val||'').toLowerCase(); const ok=(DEALERS_LIST||[]).some(d=> (d.active!==false) && String(d.name||'').toLowerCase()===n); if(!ok){ e.target.setCustomValidity('Kies een dealer uit de lijst'); e.target.reportValidity(); return; } e.target.setCustomValidity(''); obj.note=val; } else if(field==='expires'){ obj.expires=e.target.value? e.target.value:null; } refreshLicenseOverview(); }
+function filterCodes(){ const q=document.getElementById('codesSearch').value.toLowerCase(); if(!CODES_FULL) return; const status=document.getElementById('renewalFilter').value; CODES_VIEW=CODES_FULL.codes.filter(c=>(String(c.code||'').toLowerCase().includes(q)||String(c.note||'').toLowerCase().includes(q))&&(status==='all'||licenseStatus(c).key===status||(status==='soon'&&['7','14','30'].includes(licenseStatus(c).key)))); renderCodes(CODES_VIEW); }
+async function saveCodesToGitHub(){ if(!CODES_FULL){ alert('Nog geen codes geladen.'); return; } const t=ghTokenMemory; if(!t){ alert('Voer eerst je GitHub token in bij Instellingen.'); return; } try{ setCodesStatus('Opslaan...'); const newObj={ ...CODES_FULL, version:Number(CODES_FULL.version||0)+1, codes:CODES_FULL.codes }; const jsonStr=JSON.stringify(newObj,null,2)+'\n'; const b64=btoa(unescape(encodeURIComponent(jsonStr))); const url=`https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}`; const body={ message:'Fiets Service ID beheer: update codes.json (active/expires/note)', content:b64, sha:CODES_SHA, branch:GH.branch }; const res=await fetch(url,{method:'PUT',headers:{...ghHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)}); if(!res.ok){ const txt=await res.text(); throw new Error('PUT codes: '+res.status+' '+txt); } const result=await res.json(); CODES_SHA=result.content.sha; CODES_FULL.version=newObj.version; document.getElementById('codes-meta').textContent=`version: ${CODES_FULL.version} • price_eur_per_year: €${CODES_FULL.price_eur_per_year}`; setCodesStatus('Opgeslagen ✔'); }catch(e){ console.error(e); setCodesStatus('Opslaan mislukt: '+e.message); }}
