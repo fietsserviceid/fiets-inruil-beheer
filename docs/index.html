@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FSID Beheer Portal</title>
+  <title>Fiets Service ID – Beheerportaal</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0078D4">
@@ -18,8 +18,8 @@
 </head>
 <body>
   <header class="fsid-header">
-    <img src="./logo.png" class="fsid-logo" alt="FSID logo">
-    <span class="fsid-title">FSID Beheer Portal</span>
+    <img src="./logo.png" class="fsid-logo" alt="Fiets Service ID logo">
+    <span class="fsid-title">Fiets Service ID – Beheerportaal</span>
   </header>
   <!-- LOGIN SCREEN -->
   <section id="login-screen" class="card">
@@ -138,15 +138,15 @@
       <input id="ghDBranch" placeholder="main">
 
       <label for="ghToken">GitHub Token (contents:write)</label>
-      <input id="ghToken" type="password" placeholder="ghp_...">
+      <input id="ghToken" type="password" autocomplete="off" placeholder="Beperkt GitHub-token">
     </div>
-    <small>Token wordt lokaal bewaard (localStorage). Verwijder via Instellingen/Uitloggen.</small>
+    <small>Token wordt alleen in het geheugen van deze pagina bewaard. Na vernieuwen of uitloggen moet je het opnieuw invoeren. Gebruik een beperkt token en deel het nooit via een issue.</small>
     <div class="toolbar right">
       <button onclick="saveSettings()" class="btn-primary">Opslaan</button>
       <button onclick="closeSettings()" class="btn-secondary">Sluiten</button>
     </div>
   </dialog>
 
-  <script src="./app.js" defer></script>
+  <script src="./app.js?v=security-20261214" defer></script>
 </body>
 </html>
