@@ -42,10 +42,10 @@ try{
  page.once('dialog',d=>d.accept());await button('Controleren').click();await page.getByText('Gecontroleerd concept',{exact:true}).waitFor();
  assert.ok((await page.locator('#content').innerText()).includes('356,95'));
  assert.equal(await button('Privé JSON').count(),1);
- const popupPromise=context.waitForEvent('page');await button('Afdrukken / PDF').click();const popup=await popupPromise;await popup.getByRole('heading',{name:'FACTUURCONCEPT'}).waitFor();
+ await button('Afdrukken / PDF').click();await page.getByRole('heading',{name:'FACTUURCONCEPT'}).waitFor();const popup=page;
  assert.ok((await popup.locator('body').innerText()).includes('356,95'));
  assert.ok((await popup.locator('body').innerText()).includes('Servicepakket inclusief inruilcalculator'));
- const pdf=await popup.pdf({format:'A4',printBackground:true,preferCSSPageSize:true});assert.ok(pdf.subarray(0,4).toString()==='%PDF');await popup.close();
+ const pdf=await popup.pdf({format:'A4',printBackground:true,preferCSSPageSize:true});assert.ok(pdf.subarray(0,4).toString()==='%PDF');await page.goBack();await page.locator('#layout').waitFor({state:'visible'});await nav('Facturatie & Exact');await button('Testnummer & XML').waitFor();
  page.once('dialog',d=>d.accept());await button('Testnummer & XML').click();await button('TEST XML').waitFor();
  assert.match(await page.locator('#content').innerText(),/TEST-FSI-[0-9]{4}-000001/);
  page.once('dialog',d=>d.accept());const downloadPromise=page.waitForEvent('download');await button('TEST XML').click();const download=await downloadPromise;assert.match(download.suggestedFilename(),/^TEST-FSI-.*\.xml$/);
