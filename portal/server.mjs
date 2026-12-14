@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at TEXT NOT NULL,action 
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mfa_state(id INTEGER PRIMARY KEY CHECK(id=1),config TEXT NOT NULL,last_counter INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mfa_recovery(digest TEXT PRIMARY KEY,used INTEGER NOT NULL);`);
+// Add metadata columns without discarding existing prototype records.
+for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['licenses','issued_at','TEXT']]){
+ if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
+}
 const q=(sql,...args)=>db.prepare(sql).all(...args), one=(sql,...args)=>db.prepare(sql).get(...args), run=(sql,...args)=>db.prepare(sql).run(...args);
 const uid=()=>randomBytes(16).toString('hex'), digest=(v)=>createHmac('sha256',pepper).update(v).digest('hex');
 const now=()=>new Date().toISOString(), today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
@@ -63,12 +67,12 @@ async function body(req){if(!(req.headers['content-type']||'').startsWith('appli
 const failures=new Map();
 function limit(key,max,windowMs){const t=Date.now();let x=failures.get(key);if(!x||x.until<t)x={count:0,until:t+windowMs};x.count++;failures.set(key,x);return x.count<=max}
 setInterval(()=>{for(const [k,v] of failures)if(v.until<Date.now())failures.delete(k);run('DELETE FROM sessions WHERE expires<?',Date.now())},60000).unref();
-function state(){return {dealers:q('SELECT * FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
+function state(){return {dealers:q('SELECT * FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
 function action(b){return tx(()=>{
  let result={ok:true}; const a=b.action,id=b.id;
  switch(a){
- case 'dealer-save':{const name=str(b.name),city=typeof b.city==='string'?b.city.trim().slice(0,160):'';const key=id?str(id):uid();run('INSERT INTO dealers VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,active=excluded.active',key,name,city,b.active===false?0:1);record(a,key);break}
- case 'license-create':{const dealer=one('SELECT id FROM dealers WHERE id=? AND active=1',str(b.dealer_id));if(!dealer)throw Error('Kies een actieve dealer');const exp=date(b.expires);if(exp<today())throw Error('Vervaldatum ligt in het verleden');const code='FSI-'+randomBytes(18).toString('hex').toUpperCase(),key=uid();run('INSERT INTO licenses VALUES(?,?,?,?,1)',key,digest('code:'+code),dealer.id,exp);record(a,key);result={ok:true,code};break}
+ case 'dealer-save':{const name=str(b.name),city=typeof b.city==='string'?b.city.trim().slice(0,160):'';const key=id?str(id):uid();run('INSERT INTO dealers(id,name,city,active) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,active=excluded.active',key,name,city,b.active===false?0:1);record(a,key);break}
+ case 'license-create':{const dealer=one('SELECT id FROM dealers WHERE id=? AND active=1',str(b.dealer_id));if(!dealer)throw Error('Kies een actieve dealer');const exp=date(b.expires);if(exp<today())throw Error('Vervaldatum ligt in het verleden');const code='FSI-'+randomBytes(18).toString('hex').toUpperCase(),key=uid();run('INSERT INTO licenses(id,digest,dealer_id,expires,active) VALUES(?,?,?,?,1)',key,digest('code:'+code),dealer.id,exp);record(a,key);result={ok:true,code};break}
  case 'license-save':{if(!one('SELECT id FROM licenses WHERE id=?',str(id)))throw Error('Licentie onbekend');run('UPDATE licenses SET expires=?,active=? WHERE id=?',date(b.expires),b.active===false?0:1,id);record(a,id);break}
  case 'device-revoke':{if(!one('SELECT id FROM devices WHERE id=?',str(id)))throw Error('Apparaat onbekend');run('DELETE FROM devices WHERE id=?',id);record(a,id);break}
  case 'brand-save':{const v=brand(b),key=id?str(id):uid();run('INSERT INTO brands VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET type=excluded.type,name=excluded.name,factor=excluded.factor,risk=excluded.risk,source=excluded.source',key,...v);record(a,key);break}
