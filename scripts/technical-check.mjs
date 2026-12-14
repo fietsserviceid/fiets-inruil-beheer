@@ -19,6 +19,8 @@ async function get(url){
 export function checkPublicFiles(files){
  assert.match(files.calculator,/<title[^>]*>[^<]*Inruilcalculator/i);
  assert.match(files.beheer,/<title[^>]*>[^<]*Beheerportaal/i);
+ assert.match(files.beheer,/De openbare proefomgeving is afgesloten\./i,'De openbare beheerproef moet afgesloten blijven');
+ assert.doesNotMatch(files.beheer,/<script\b/i,'Geen beheerapplicatie op de openbare proefpagina');
  assert.match(files['styles.css'],/\{/);
  assert.match(files['sw.js'],/addEventListener\(['"]fetch['"]/);
  const data=JSON.parse(files['data.json']),notices=JSON.parse(files['notices.json']),manifest=JSON.parse(files['manifest.webmanifest']);
