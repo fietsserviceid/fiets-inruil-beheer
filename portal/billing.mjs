@@ -1,4 +1,5 @@
 // Private preparation only: no invoice numbering, dispatch, Exact writes or entitlement changes.
+import {testInvoice} from './invoice-test-xml.mjs';
 export const DEFAULT_PLANS=Object.freeze([
  {id:'calculator',name:'Alleen inruilcalculator',first_cents:9900,renewal_cents:9900,service:0},
  {id:'loyalty',name:'Bestaande dealers – loyaliteitstarief',first_cents:49500,renewal_cents:69500,service:1},
@@ -15,6 +16,8 @@ export function installBilling(db){
  CREATE TABLE IF NOT EXISTS billing_settings(id INTEGER PRIMARY KEY CHECK(id=1),payload TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS billing_reviews(id TEXT PRIMARY KEY,draft_id TEXT NOT NULL REFERENCES billing_drafts(id),reviewed_at TEXT NOT NULL,revoked_at TEXT,snapshot TEXT NOT NULL);
  CREATE UNIQUE INDEX IF NOT EXISTS billing_active_review ON billing_reviews(draft_id) WHERE revoked_at IS NULL;
+ CREATE TABLE IF NOT EXISTS billing_test_sequences(year TEXT PRIMARY KEY,last_no INTEGER NOT NULL CHECK(last_no BETWEEN 1 AND 999999));
+ CREATE TABLE IF NOT EXISTS billing_test_documents(id TEXT PRIMARY KEY,review_id TEXT NOT NULL UNIQUE REFERENCES billing_reviews(id),test_number TEXT NOT NULL UNIQUE,created_at TEXT NOT NULL,issue_date TEXT NOT NULL,due_date TEXT NOT NULL,xml TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS billing_profiles(dealer_id TEXT PRIMARY KEY REFERENCES dealers(id),address TEXT NOT NULL,postcode TEXT NOT NULL,city TEXT NOT NULL,country TEXT NOT NULL,exact_ref TEXT NOT NULL);
  `);
  const ins=db.prepare('INSERT OR IGNORE INTO billing_plans VALUES(?,?,?,?,?)');
@@ -45,7 +48,7 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
   if(!validIban(cfg.iban))missing.push('geldige Nederlandse IBAN');
   return {missing,snapshot:{schema:'fsi-factuurvoorbereiding-v2',status:'CONCEPT – NIET BOEKEN OF VERSTUREN',concept_id:x.id,created_at:x.created_at,seller:{name:cfg.seller_name,address:cfg.address,postcode:cfg.postcode,city:cfg.city,country:'NL',kvk:cfg.kvk,vat_id:cfg.vat_id,iban:cfg.iban},dealer:{name:d?.name||'',email:d?.email||'',address:profile?.address||'',postcode:profile?.postcode||'',city:profile?.city||'',country:profile?.country||'',exact_ref:profile?.exact_ref||''},description:p.plan_name,plan_id:p.plan_id,lines:[{id:'1',description:p.plan_name,quantity:1,unit:'C62',unit_price_cents:x.net_cents,line_net_cents:x.net_cents,vat_category:'S',vat_rate:21}],period:{start:p.start,end:p.end,year:p.year_no},amounts:{currency:'EUR',net_cents:x.net_cents,vat_rate:21,vat_cents:x.vat_cents,total_cents:x.total_cents},payment_days:cfg.payment_days,proposed_number_prefix:cfg.number_prefix,exact_mapping:{division:cfg.exact_division,journal:cfg.exact_journal,revenue:cfg.exact_revenue,vat:cfg.exact_vat,accountant_confirmed:cfg.exact_confirmed},exact_status:'niet gekoppeld'}};
  }
- function state(){return {settings:settings(),reviews:all('SELECT id,draft_id,reviewed_at,snapshot FROM billing_reviews WHERE revoked_at IS NULL').map(r=>({...r,snapshot:JSON.parse(r.snapshot)})),readiness:all("SELECT id FROM billing_drafts WHERE status='draft'").map(x=>({draft_id:x.id,missing:buildSnapshot(x.id).missing})),plans:all('SELECT * FROM billing_plans ORDER BY rowid'),periods:all('SELECT * FROM billing_periods ORDER BY start DESC,created_at DESC'),drafts:all('SELECT * FROM billing_drafts ORDER BY created_at DESC'),profiles:all('SELECT * FROM billing_profiles')}}
+ function state(){return {test_documents:all('SELECT t.id,t.review_id,t.test_number,t.created_at,t.issue_date,t.due_date,r.draft_id,r.revoked_at FROM billing_test_documents t JOIN billing_reviews r ON r.id=t.review_id ORDER BY t.created_at DESC'),settings:settings(),reviews:all('SELECT id,draft_id,reviewed_at,snapshot FROM billing_reviews WHERE revoked_at IS NULL').map(r=>({...r,snapshot:JSON.parse(r.snapshot)})),readiness:all("SELECT id FROM billing_drafts WHERE status='draft'").map(x=>({draft_id:x.id,missing:buildSnapshot(x.id).missing})),plans:all('SELECT * FROM billing_plans ORDER BY rowid'),periods:all('SELECT * FROM billing_periods ORDER BY start DESC,created_at DESC'),drafts:all('SELECT * FROM billing_drafts ORDER BY created_at DESC'),profiles:all('SELECT * FROM billing_profiles')}}
  function create({dealer_id,plan_id,start,previous_id=null,conversion_id=null,accepted_price=null,accepted_end=null}){
   dealer(dealer_id);const p=one('SELECT * FROM billing_plans WHERE id=?',id(plan_id));if(!p)throw Error('Onbekend servicepakket');
   start=date(start);const end=accepted_end===null?yearEnd(start):date(accepted_end);
@@ -85,6 +88,22 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
     const key=uid(),at=now();run('INSERT INTO billing_reviews VALUES(?,?,?,NULL,?)',key,b.id,at,JSON.stringify({...snapshot,review_id:key,reviewed_at:at}));
     record(b.action,key);return {ok:true,review_id:key}
    }
+   case 'billing-test-create':{
+    if(b.confirmed!==true)throw Error('Ongeldige bevestiging voor testdocument');
+    const review=one("SELECT r.id,r.snapshot FROM billing_reviews r JOIN billing_drafts d ON d.id=r.draft_id WHERE r.draft_id=? AND r.revoked_at IS NULL AND d.status='draft'",id(b.id));
+    if(!review)throw Error('Onbekend gecontroleerd concept');
+    const old=one('SELECT id,test_number FROM billing_test_documents WHERE review_id=?',review.id);
+    if(old)return {ok:true,already:true,...old};
+    const snapshot=JSON.parse(review.snapshot),issued=today(),year=issued.slice(0,4),due=addDays(issued,snapshot.payment_days);
+    const next=(one('SELECT last_no FROM billing_test_sequences WHERE year=?',year)?.last_no||0)+1;
+    if(next>999999)throw Error('Maximum testnummers bereikt');
+    const number='TEST-FSI-'+year+'-'+String(next).padStart(6,'0');
+    // Called inside the existing BEGIN IMMEDIATE transaction. A failure consumes no sequence number.
+    const xml=testInvoice(snapshot,number,issued,due),key=uid();
+    run('INSERT INTO billing_test_sequences VALUES(?,?) ON CONFLICT(year) DO UPDATE SET last_no=excluded.last_no',year,next);
+    run('INSERT INTO billing_test_documents VALUES(?,?,?,?,?,?,?)',key,review.id,number,now(),issued,due,xml);
+    record(b.action,key);return {ok:true,id:key,test_number:number};
+   }
    case 'billing-draft-reopen':{
     const review=one('SELECT id FROM billing_reviews WHERE draft_id=? AND revoked_at IS NULL',id(b.id));if(!review)throw Error('Onbekende controle');
     run('UPDATE billing_reviews SET revoked_at=? WHERE id=?',now(),review.id);record(b.action,review.id);return {ok:true}
@@ -121,5 +140,6 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
   }
  }
  function reviewSnapshot(draftId){const row=one("SELECT r.snapshot FROM billing_reviews r JOIN billing_drafts d ON d.id=r.draft_id WHERE r.draft_id=? AND r.revoked_at IS NULL AND d.status='draft'",id(draftId));return row?JSON.parse(row.snapshot):null}
- return {state,action,reviewSnapshot}
+ function testDocument(key){return one('SELECT t.test_number,t.xml FROM billing_test_documents t JOIN billing_reviews r ON r.id=t.review_id JOIN billing_drafts d ON d.id=r.draft_id WHERE t.id=? AND r.revoked_at IS NULL AND d.status=\'draft\'',id(key))||null}
+ return {state,action,reviewSnapshot,testDocument}
 }
