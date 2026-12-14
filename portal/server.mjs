@@ -237,6 +237,11 @@ const server=http.createServer(async(req,res)=>{
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
   return res.end(invoicePrint(snapshot,invoiceLogo));
  }
+ if(method==='GET'&&/^\/api\/billing\/test-xml\/[a-f0-9]{32}$/.test(path)){
+  const doc=billing.testDocument(path.split('/').at(-1));if(!doc)return reply(res,404,{error:'Testdocument niet gevonden of controle ingetrokken'});
+  res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8','Content-Disposition':'attachment; filename="'+doc.test_number+'.xml"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"});
+  return res.end(doc.xml);
+ }
  if(method==='GET'&&path==='/api/state')return reply(res,200,{csrf:sess.csrf,...state()});
  if(method==='POST'&&req.headers['x-csrf-token']!==sess.csrf)return reply(res,403,{error:'Ongeldige sessie'});
  if(method==='POST'&&path==='/api/logout'){run('DELETE FROM sessions WHERE id=?',sess.id);return reply(res,200,{ok:true},{'Set-Cookie':cookies('',0)})}
