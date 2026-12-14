@@ -46,9 +46,13 @@ async function verifyTOTP(){
     document.getElementById('totp-msg').textContent='Ongeldige code';
   }
 }
-function logout(){ localStorage.removeItem('ghToken'); sessionStorage.clear(); location.reload(); }
+function logout(){ ghTokenMemory=''; try { localStorage.removeItem('ghToken'); sessionStorage.removeItem('ghToken'); sessionStorage.removeItem('fsid_admin'); } catch {} location.reload(); }
 
 // === Settings (codes + dealers) ===
+// Legacy admin portal: keep the access token only in memory for the current page.
+let ghTokenMemory='';
+try { localStorage.removeItem('ghToken'); sessionStorage.removeItem('ghToken'); } catch {}
+
 let GH={owner:'fietsserviceid',repo:'fiets-inruil-calculator',path:'codes.json',branch:'main'};
 let GHD={owner:'fietsserviceid',repo:'fiets-inruil-beheer',path:'docs/dealers.json',branch:'main'};
 function openSettings(){
@@ -61,10 +65,10 @@ function openSettings(){
   document.getElementById('ghDRepo').value=GHD.repo;
   document.getElementById('ghDPath').value=GHD.path;
   document.getElementById('ghDBranch').value=GHD.branch;
-  document.getElementById('ghToken').value=localStorage.getItem('ghToken')||'';
+  document.getElementById('ghToken').value='';
   d.showModal();
 }
-function closeSettings(){ document.getElementById('settingsDialog').close(); }
+function closeSettings(){ document.getElementById('ghToken').value=''; document.getElementById('settingsDialog').close(); }
 function saveSettings(){
   GH.owner=document.getElementById('ghOwner').value.trim()||GH.owner;
   GH.repo=document.getElementById('ghRepo').value.trim()||GH.repo;
@@ -74,10 +78,10 @@ function saveSettings(){
   GHD.repo=document.getElementById('ghDRepo').value.trim()||GHD.repo;
   GHD.path=document.getElementById('ghDPath').value.trim()||GHD.path;
   GHD.branch=document.getElementById('ghDBranch').value.trim()||GHD.branch;
-  const t=document.getElementById('ghToken').value; if(t) localStorage.setItem('ghToken',t);
+  const t=document.getElementById('ghToken').value.trim(); if(t) ghTokenMemory=t;
   closeSettings();
 }
-function ghHeaders(){ const h={'Accept':'application/vnd.github+json'}; const t=localStorage.getItem('ghToken'); if(t) h['Authorization']='Bearer '+t; return h; }
+function ghHeaders(){ const h={'Accept':'application/vnd.github+json'}; const t=ghTokenMemory; if(t) h['Authorization']='Bearer '+t; return h; }
 
 // === Dealers (autosave to GitHub) ===
 let DEALERS_SHA=null;
@@ -98,13 +102,17 @@ async function loadDealersFromGitHub(){
 function showDealers(){ document.getElementById('dealers-screen').style.display='block'; document.getElementById('codes-screen').style.display='none'; loadDealersFromGitHub(); }
 function renderDealers(list){
   const tbody=document.querySelector('#dealersTable tbody');
-  tbody.innerHTML='';
+  tbody.replaceChildren();
   list.forEach(d=>{
     const row=document.createElement('tr');
-    row.innerHTML=`<td>${d.name}</td><td>${d.city}</td><td>${d.code}</td><td>${d.active?'✓':'✗'}</td>
-                   <td><button onclick="editDealer('${d.id}')">✏️</button>
-                       <button onclick="deleteDealer('${d.id}')">🗑️</button></td>`;
-    tbody.appendChild(row);
+    for(const value of [d.name,d.city,d.code,d.active?'✓':'✗']){
+      const td=document.createElement('td');td.textContent=String(value??'');row.appendChild(td);
+    }
+    const actions=document.createElement('td');
+    for(const [text,fn] of [['✏️',()=>editDealer(d.id)],['🗑️',()=>deleteDealer(d.id)]]){
+      const button=document.createElement('button');button.type='button';button.textContent=text;button.addEventListener('click',fn);actions.appendChild(button);
+    }
+    row.appendChild(actions);tbody.appendChild(row);
   });
 }
 function filterDealers(){ const q=document.getElementById('dealerSearch').value.toLowerCase(); renderDealers(DEALERS.filter(d=> (String(d.name||'').toLowerCase().includes(q)||String(d.city||'').toLowerCase().includes(q)||String(d.code||'').toLowerCase().includes(q)))); }
@@ -116,14 +124,14 @@ function editDealer(id){ const d=DEALERS.find(x=>x.id===id); if(!d) return; edit
 function deleteDealer(id){ if(!confirm('Weet je zeker dat je deze dealer wilt verwijderen?')) return; DEALERS=DEALERS.filter(d=>d.id!==id); renderDealers(DEALERS); saveDealersToGitHub('delete'); }
 async function saveDealersToGitHub(action){
   if(!DEALERS){ alert('Nog geen dealers geladen.'); return; }
-  const t=localStorage.getItem('ghToken'); if(!t){ alert('Voer eerst je GitHub token in bij Instellingen.'); try{openSettings();}catch(_){} return; }
+  const t=ghTokenMemory; if(!t){ alert('Voer eerst je GitHub token in bij Instellingen.'); try{openSettings();}catch(_){} return; }
   try{
     const btn=document.getElementById('dealerSaveBtn'); if(btn){ btn.disabled=true; btn.textContent='Opslaan…'; }
     setDealersStatus('Opslaan…');
     const jsonStr=JSON.stringify(DEALERS,null,2)+'\n';
     const b64=btoa(unescape(encodeURIComponent(jsonStr)));
     const url=`https://api.github.com/repos/${GHD.owner}/${GHD.repo}/contents/${GHD.path}`;
-    const message = action==='update'? 'FSID beheer: dealer bijgewerkt' : action==='create'? 'FSID beheer: dealer toegevoegd' : action==='delete'? 'FSID beheer: dealer verwijderd' : 'FSID beheer: update dealers.json';
+    const message = action==='update'? 'Fiets Service ID beheer: dealer bijgewerkt' : action==='create'? 'Fiets Service ID beheer: dealer toegevoegd' : action==='delete'? 'Fiets Service ID beheer: dealer verwijderd' : 'Fiets Service ID beheer: update dealers.json';
     const body={message,content:b64,sha:DEALERS_SHA,branch:GHD.branch};
     const res=await fetch(url,{method:'PUT',headers:{...ghHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(!res.ok){ const txt=await res.text(); throw new Error('PUT dealers: '+res.status+' '+txt); }
@@ -168,7 +176,22 @@ function setCodesStatus(m){ document.getElementById('codes-status').textContent=
 function escapeHtml(s){ return s ? String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m])) : ''; }
 function ghCodesUrl(){ return `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}?ref=${GH.branch}`; }
 async function loadCodesFromGitHub(){ try{ setCodesStatus('Laden...'); const res=await fetch(ghCodesUrl(),{headers:ghHeaders()}); if(!res.ok){ const txt=await res.text(); throw new Error('GET codes: '+res.status+' '+txt); } const data=await res.json(); CODES_SHA=data.sha; const content=atob(data.content.replace(/\n/g,'')); CODES_FULL=JSON.parse(content); CODES_VIEW=[...CODES_FULL.codes]; renderDealerDatalist(); renderCodes(CODES_VIEW); document.getElementById('codes-meta').textContent=`version: ${CODES_FULL.version} • price_eur_per_year: €${CODES_FULL.price_eur_per_year}`; setCodesStatus('Gereed.'); }catch(e){ console.error(e); setCodesStatus('Kon codes.json niet laden: '+e.message); }}
-function renderCodes(list){ const tbody=document.querySelector('#codesTable tbody'); tbody.innerHTML=''; list.forEach(c=>{ const exp=c.expires? String(c.expires).slice(0,10):''; const safeNote=escapeHtml(c.note||''); tbody.insertAdjacentHTML('beforeend',`<tr><td style="font-family:monospace;">${c.code}</td><td><input list="dealerNames" data-field="note" data-code="${c.code}" value="${safeNote}" style="width:95%"></td><td style="text-align:center"><input type="checkbox" data-field="active" data-code="${c.code}" ${c.active?'checked':''}></td><td><input type="date" data-field="expires" data-code="${c.code}" value="${exp}"></td></tr>`); }); tbody.querySelectorAll('input').forEach(inp=>{ inp.addEventListener('change', onCodeFieldChange); inp.addEventListener('input', e=>{ if(e.target.type==='date'||e.target.type==='text') onCodeFieldChange(e); }); }); }
+function renderCodes(list){
+  const tbody=document.querySelector('#codesTable tbody');tbody.replaceChildren();
+  for(const entry of list){
+    const row=document.createElement('tr'),codeCell=document.createElement('td');
+    codeCell.style.fontFamily='monospace';codeCell.textContent=String(entry.code??'');row.appendChild(codeCell);
+    for(const [field,type,value] of [['note','text',entry.note??''],['active','checkbox',entry.active],['expires','date',String(entry.expires??'').slice(0,10)]]){
+      const td=document.createElement('td'),input=document.createElement('input');
+      input.type=type;input.dataset.field=field;input.dataset.code=String(entry.code??'');
+      if(type==='checkbox'){input.checked=!!value;td.style.textAlign='center'}else{input.value=String(value);if(field==='note'){input.setAttribute('list','dealerNames');input.style.width='95%'}}
+      input.addEventListener('change',onCodeFieldChange);
+      if(type!=='checkbox')input.addEventListener('input',onCodeFieldChange);
+      td.appendChild(input);row.appendChild(td);
+    }
+    tbody.appendChild(row);
+  }
+}
 function onCodeFieldChange(e){ const field=e.target.getAttribute('data-field'); const code=e.target.getAttribute('data-code'); const obj=CODES_FULL?.codes?.find(x=>x.code===code); if(!obj) return; if(field==='active'){ obj.active=e.target.checked; } else if(field==='note'){ const val=e.target.value; const n=String(val||'').toLowerCase(); const ok=(DEALERS_LIST||[]).some(d=> (d.active!==false) && String(d.name||'').toLowerCase()===n); if(!ok){ e.target.setCustomValidity('Kies een dealer uit de lijst'); e.target.reportValidity(); return; } e.target.setCustomValidity(''); obj.note=val; } else if(field==='expires'){ obj.expires=e.target.value? e.target.value:null; } }
 function filterCodes(){ const q=document.getElementById('codesSearch').value.toLowerCase(); if(!CODES_FULL) return; CODES_VIEW=CODES_FULL.codes.filter(c=> String(c.code||'').toLowerCase().includes(q) || String(c.note||'').toLowerCase().includes(q)); renderCodes(CODES_VIEW); }
-async function saveCodesToGitHub(){ if(!CODES_FULL){ alert('Nog geen codes geladen.'); return; } const t=localStorage.getItem('ghToken'); if(!t){ alert('Voer eerst je GitHub token in bij Instellingen.'); return; } try{ setCodesStatus('Opslaan...'); const newObj={ price_eur_per_year:CODES_FULL.price_eur_per_year, version:CODES_FULL.version+1, codes:CODES_FULL.codes }; const jsonStr=JSON.stringify(newObj,null,2)+'\n'; const b64=btoa(unescape(encodeURIComponent(jsonStr))); const url=`https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}`; const body={ message:'FSID beheer: update codes.json (active/expires/note)', content:b64, sha:CODES_SHA, branch:GH.branch }; const res=await fetch(url,{method:'PUT',headers:{...ghHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)}); if(!res.ok){ const txt=await res.text(); throw new Error('PUT codes: '+res.status+' '+txt); } const result=await res.json(); CODES_SHA=result.content.sha; CODES_FULL.version=newObj.version; document.getElementById('codes-meta').textContent=`version: ${CODES_FULL.version} • price_eur_per_year: €${CODES_FULL.price_eur_per_year}`; setCodesStatus('Opgeslagen ✔'); }catch(e){ console.error(e); setCodesStatus('Opslaan mislukt: '+e.message); }}
+async function saveCodesToGitHub(){ if(!CODES_FULL){ alert('Nog geen codes geladen.'); return; } const t=ghTokenMemory; if(!t){ alert('Voer eerst je GitHub token in bij Instellingen.'); return; } try{ setCodesStatus('Opslaan...'); const newObj={ price_eur_per_year:CODES_FULL.price_eur_per_year, version:CODES_FULL.version+1, codes:CODES_FULL.codes }; const jsonStr=JSON.stringify(newObj,null,2)+'\n'; const b64=btoa(unescape(encodeURIComponent(jsonStr))); const url=`https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}`; const body={ message:'Fiets Service ID beheer: update codes.json (active/expires/note)', content:b64, sha:CODES_SHA, branch:GH.branch }; const res=await fetch(url,{method:'PUT',headers:{...ghHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)}); if(!res.ok){ const txt=await res.text(); throw new Error('PUT codes: '+res.status+' '+txt); } const result=await res.json(); CODES_SHA=result.content.sha; CODES_FULL.version=newObj.version; document.getElementById('codes-meta').textContent=`version: ${CODES_FULL.version} • price_eur_per_year: €${CODES_FULL.price_eur_per_year}`; setCodesStatus('Opgeslagen ✔'); }catch(e){ console.error(e); setCodesStatus('Opslaan mislukt: '+e.message); }}
