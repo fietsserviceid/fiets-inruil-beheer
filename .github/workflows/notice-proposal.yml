@@ -31,6 +31,16 @@ jobs:
           path: target
           token: ${{ secrets.TARGET_REPO_PAT }}
           persist-credentials: false
+      - name: Save and verify pre-publication backup
+        run: |
+          node scripts/backup-public.mjs target pre-publication-backup
+          python3 scripts/verify-public-backup.py pre-publication-backup
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calculator-before-publication-${{ github.run_id }}
+          path: pre-publication-backup/
+          if-no-files-found: error
+          retention-days: 90
       - name: Validate public notice
         env:
           NOTICE_PROPOSAL: ${{ inputs.proposal }}
