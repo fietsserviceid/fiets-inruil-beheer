@@ -1,7 +1,7 @@
 name: Centraal beheer - tests
 on:
   push:
-    branches: [centraal-beheer-v1]
+    branches: [centraal-beheer-v1, centraal-beheer-mfa-migratie]
     paths: ['portal/**', '.github/workflows/portal-tests.yml']
   workflow_dispatch:
 permissions:
@@ -16,4 +16,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --check portal/server.mjs
-      - run: node --test portal/test.mjs
+      - run: node --test portal/test.mjs portal/security.test.mjs
