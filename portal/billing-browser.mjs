@@ -131,6 +131,9 @@ try{
  await page.getByLabel('Prioriteit',{exact:true}).selectOption('all');
  assert.ok((await contents()).includes('Fictieve andere dealer'));assert.ok(!(await contents()).includes('Fictieve browserdealer'));
  await button('Verversen').click();await page.getByText('Factuurconcept controleren',{exact:true}).waitFor();
+ await nav('Back-up & herstel');assert.ok((await contents()).includes('Niet ingericht'));assert.ok((await contents()).includes('Nog niet bekend'));
+ assert.ok((await contents()).includes('Geblokkeerd in portaal'));assert.ok((await contents()).includes('Niet geverifieerd'));
+ await button('Verversen').click();await page.getByText('Geen private back-upopslag ingericht',{exact:true}).waitFor();
  await nav('Servicepakketten');assert.equal(await page.locator('#content tbody tr').count(),5);
  assert.deepEqual(errors,[]);
  console.log('Browsercontrole geslaagd: aanmelding, servicepakketten, abonnement, factuurinstellingen, conceptcontrole en Exact-voorbereiding.');
