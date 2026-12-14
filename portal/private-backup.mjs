@@ -1,6 +1,6 @@
 // Private filesystem backups. No network, GitHub upload, web restore or scheduler.
 import {readFileSync,writeFileSync,lstatSync,realpathSync,readdirSync,mkdtempSync,rmSync,renameSync,linkSync,openSync,fsyncSync,closeSync} from 'node:fs';
-import {resolve,dirname,join,isAbsolute,relative} from 'node:path';
+import {resolve,dirname,join,isAbsolute} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {randomBytes,createCipheriv,createDecipheriv,createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
@@ -16,12 +16,12 @@ function privatePath(p,dir=false){
 }
 function privateFile(p,max){const full=privatePath(p);const st=lstatSync(full);if(st.size>max)throw Error('Bestand te groot');return full}
 function keyFrom(p){const v=readFileSync(privateFile(p,128),'utf8').trim();if(!/^[a-fA-F0-9]{64}$/.test(v))throw Error('Ongeldige back-upsleutel');return Buffer.from(v,'hex')}
-function paths(env,needKey=true){
- const dir=privatePath(env.BACKUP_DIR,true),db=privateFile(env.DB_PATH,MAX),scratch=privatePath(dirname(db),true);
- if(within(dir,scratch)||within(scratch,dir))throw Error('Gebruik gescheiden database- en back-upmappen');
- const keyPath=needKey?privateFile(env.BACKUP_KEY_FILE,128):null;
+function paths(env,creation=true){
+ const dir=privatePath(env.BACKUP_DIR,true),db=creation?privateFile(env.DB_PATH,MAX):null,scratch=privatePath(env.BACKUP_SCRATCH_DIR||(env.DB_PATH&&dirname(env.DB_PATH)),true);
+ if(within(dir,scratch)||within(scratch,dir)||(db&&within(db,dir)))throw Error('Gebruik gescheiden database- en back-upmappen');
+ const keyPath=privateFile(env.BACKUP_KEY_FILE,128);
  if(keyPath&&within(keyPath,dir))throw Error('Bewaar de sleutel apart van back-ups');
- return {dir,db,scratch,key:needKey?keyFrom(keyPath):null};
+ return {dir,db,scratch,key:keyFrom(keyPath)};
 }
 function syncFile(p){const fd=openSync(p,'r');try{fsyncSync(fd)}finally{closeSync(fd)}}
 function atomicFile(p,data,replace=false){
@@ -81,9 +81,9 @@ export async function createBackup(env){
  }finally{key.fill(0);rmSync(tmp,{recursive:true,force:true});if(written&&!committed)rmSync(join(dir,id+'.fsi'),{force:true})}
 }
 export function verifyBackup(env,id){
- const {dir,scratch,key}=paths(env),meta=readManifest(dir,id);
- try{restoreCheck(dir,id,key,scratch,meta);atomicFile(join(dir,id+'.json'),JSON.stringify({...meta,checked_at:stamp(),status:'verified'}),true);return {id,status:'verified'}}
- catch{atomicFile(join(dir,id+'.json'),JSON.stringify({...meta,checked_at:stamp(),status:'failed'}),true);throw Error('Herstelcontrole mislukt')}
+ const {dir,scratch,key}=paths(env,false);let meta;
+ try{meta=readManifest(dir,id);restoreCheck(dir,id,key,scratch,meta);atomicFile(join(dir,id+'.json'),JSON.stringify({...meta,checked_at:stamp(),status:'verified'}),true);return {id,status:'verified'}}
+ catch{if(meta)atomicFile(join(dir,id+'.json'),JSON.stringify({...meta,checked_at:stamp(),status:'failed'}),true);throw Error('Herstelcontrole mislukt')}
  finally{key.fill(0)}
 }
 export function backupStatus(env,now=new Date()){
