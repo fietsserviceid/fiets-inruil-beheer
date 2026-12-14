@@ -17,3 +17,17 @@ jobs:
           node-version: '22'
       - run: node --check portal/server.mjs && node --check portal/billing.mjs
       - run: node --test portal/test.mjs portal/security.test.mjs
+  billing-browser:
+    if: github.ref == 'refs/heads/centraal-servicepakketten-facturatie'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node portal/billing-browser.mjs
