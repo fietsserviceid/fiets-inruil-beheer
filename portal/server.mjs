@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at TEXT NOT NULL,action 
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expires INTEGER NOT NULL);`);
 const q=(sql,...args)=>db.prepare(sql).all(...args), one=(sql,...args)=>db.prepare(sql).get(...args), run=(sql,...args)=>db.prepare(sql).run(...args);
 const uid=()=>randomBytes(16).toString('hex'), digest=(v)=>createHmac('sha256',pepper).update(v).digest('hex');
-const now=()=>new Date().toISOString(), today=()=>now().slice(0,10);
+const now=()=>new Date().toISOString(), today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
 const types=['Ebike','Stadsfiets','Hybride','Racefiets','Kinderfiets','Gravelfiets','ATB','Bakfiets','Speedpedelec'];
 function str(v,max=160){if(typeof v!=='string'||!v.trim()||v.trim().length>max)throw Error('Ongeldige invoer');return v.trim()}
 function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw Error('Ongeldige datum');return v}
@@ -55,6 +55,10 @@ function action(b){return tx(()=>{
  }return result;
 })}
 function checkLicense(b){return tx(()=>{const code=str(b.code,200),device=str(b.device,200);const l=one('SELECT l.id,l.active,l.expires,d.name,d.active AS dealer_active FROM licenses l JOIN dealers d ON d.id=l.dealer_id WHERE l.digest=?',digest('code:'+code));if(!l||!l.active||!l.dealer_active||l.expires<today())return {valid:false,reason:'Ongeldig, geblokkeerd of verlopen'};const dd=digest('device:'+l.id+':'+device),existing=one('SELECT id FROM devices WHERE license_id=? AND digest=?',l.id,dd);if(!existing&&one('SELECT count(*) AS n FROM devices WHERE license_id=?',l.id).n>=10)return {valid:false,reason:'Maximum 10 registraties bereikt'};if(existing)run('UPDATE devices SET last_seen=? WHERE id=?',now(),existing.id);else run('INSERT INTO devices VALUES(?,?,?,?)',uid(),l.id,dd,now());return {valid:true,expires:l.expires,dealer:l.name}})}
+if(env.IMPORT_BRANDS==='1'&&!one('SELECT id FROM brands LIMIT 1')){
+  const seed=JSON.parse(readFileSync(new URL('./brands.seed.json',import.meta.url),'utf8'));
+  tx(()=>{for(const b of seed)run('INSERT OR IGNORE INTO brands VALUES(?,?,?,?,?,?)',uid(),...brand(b));record('brand-import','Bestaande calculatorfactoren; geen nieuwe marktvalidatie')});
+}
 const html=readFileSync(new URL('./index.html',import.meta.url));
 const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname, method=req.method, ip=req.socket.remoteAddress||'unknown';
@@ -71,6 +75,6 @@ const server=http.createServer(async(req,res)=>{
  if(method==='POST'&&path==='/api/logout'){run('DELETE FROM sessions WHERE id=?',sess.id);return reply(res,200,{ok:true},{'Set-Cookie':cookies('',0)})}
  if(method==='POST'&&path==='/api/action')return reply(res,200,action(await body(req)));
  return reply(res,404,{error:'Niet gevonden'});
- }catch(e){const known=/Ongeldig|Ongeldige|Kies |Maximum|onbekend|verleden|Voorstel|Maak voor|Onbekende|JSON vereist|Verzoek te groot/.test(e.message);return reply(res,known?400:500,{error:known?e.message:'Verzoek kon niet worden verwerkt'},cors)}
+ }catch(e){const duplicate=String(e.message).includes('UNIQUE constraint failed');const known=/Ongeldig|Ongeldige|Kies |Maximum|onbekend|verleden|Voorstel|Maak voor|Onbekende|JSON vereist|Verzoek te groot|Factor moet|Risicofactor moet/.test(e.message);return reply(res,duplicate?409:known?400:500,{error:duplicate?'Deze vermelding bestaat al':known?e.message:'Verzoek kon niet worden verwerkt'},cors)}
 });
 server.listen(Number(env.PORT||8787),env.HOST||'127.0.0.1',()=>console.log('Fiets Service ID beheer luistert op '+origin));
