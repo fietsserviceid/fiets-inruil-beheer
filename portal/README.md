@@ -1,35 +1,39 @@
-# Fiets Service ID — centraal beheerportaal v1 (testbranch)
+# Fiets Service ID — beveiligde serverproef (MFA en migratie)
 
-## Status
-Nieuwe beheerinterface met server-side sessies, SQLite, gehashte licenties, maximaal 10 registratie-ID's per licentie, bestaande merkenlijst, wijzigingsvoorstellen, meldingen en auditlog. Dit is een afzonderlijk prototype, geen wijziging aan docs/ of de live calculator. Geen echte dealerrecords in de nieuwe database. De bestaande publieke beheer- en calculatorrepositories bevatten gevoelige gegevens: behandel oude codes en beheerdersgeheimen als blootgesteld. Roteer ze via een gecontroleerde migratie, niet via een publieke commit.
+Deze branch is een afzonderlijke serverproef, geen wijziging aan de live calculator of het openbare centrale beheerportaal. Het serverprototype bevat de eerdere basisinterface (dealers, licenties, apparaten, merken, voorstellen en meldingen). De nieuwere openbare hulpmiddelen moeten nog in de beveiligde serverinterface worden geïntegreerd. Er zijn geen echte records geïmporteerd.
 
-## Lokaal testen
-Download portal/index.html en open als lokaal HTML-bestand voor demomodus (fictieve records, browseropslag). Voor de serveromgeving is Node 22.13+ met node:sqlite vereist. Gebruik een privémap voor de database en houd geheimen buiten Git. Voorbeeld met Bash, uitsluitend lokaal:
+## Hosting en installatie
 
-```bash
-cd portal
-read -rs -p 'Nieuw sterk testwachtwoord: ' PW; echo
-export ADMIN_PASSWORD_HASH="$(PW="$PW" node --input-type=module -e 'import {randomBytes,scryptSync} from "node:crypto"; const s=randomBytes(16); console.log(s.toString("hex")+":"+scryptSync(process.env.PW,s,64).toString("hex"))')"
-unset PW
-export LICENSE_PEPPER="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
-export DEV_HTTP=1 PORTAL_ORIGIN=http://localhost:8787 IMPORT_BRANDS=1
-node server.mjs
+Node 22.13+ met node:sqlite, HTTPS reverse proxy, privé opslagmap buiten Git (rechten 0700, bestanden 0600), en een betrouwbare systeemtijd. Geen DEV_HTTP in productie. Bind standaard aan loopback. Configureer secretopslag voor ADMIN_PASSWORD_HASH (salt:scrypt, 16-byte salt en 64-byte hash in hex), LICENSE_PEPPER (minstens 32 tekens, duurzaam bewaren), PORTAL_ORIGIN=https://beheer.fietsserviceid.nl, CALCULATOR_ORIGIN=https://fietsinruil.fietsserviceid.nl en absoluut DB_PATH buiten de repository. Genereer een uniek sterk wachtwoord lokaal, niet via chat, CI, issues of openbare GitHub.
+
+Voor een nieuwe Authenticator-configuratie voert de beheerder uitsluitend in een privé interactieve terminal uit:
+
+    node portal/setup-mfa.mjs /privé/pad/mfa.env
+
+Het script maakt een nieuw bestand (0600) met MFA-omgevingsvariabelen aan; bestaande bestanden worden niet overschreven. Voeg de sleutel handmatig toe in Google of Microsoft Authenticator (tijdgebaseerd, 6 cijfers, 30 seconden). Bewaar de tien herstelcodes offline; zet nooit sleutels of codes in Git, logs, e-mails of screenshots. Laad de configuratie via de private secretopslag van de host. Start de server pas wanneer wachtwoord, MFA en herstelconfiguratie aanwezig zijn. Inloggen vereist wachtwoord én Authenticator-code of wachtwoord én één eenmalige herstelcode. TOTP-hergebruik wordt geweigerd, herstelcodes worden gehasht en atomair verbruikt. Een nieuwe MFA-configuratie trekt bestaande sessies in. Deze implementatie heeft één beheeraccount; phishingbestendige MFA/SSO en individuele accounts zijn verdere verbeteringen.
+
+## Gecontroleerde migratie (geen echte data in Git)
+
+Exporteer de oude administratie uitsluitend in een afgeschermde lokale omgeving. Maak een expliciete mapping tussen oude dealerreferentie en licentie. Bewaar de bronbestanden in een privémappenstructuur. Onbekende vervaldata of onduidelijke koppelingen worden niet automatisch ingevuld: bepaal deze eerst handmatig. Laat geblokkeerde licenties geblokkeerd. Bewaar originele uitgiftedatum indien bekend.
+
+Formaat van het genormaliseerde privébestand (alleen fictieve voorbeelden):
+
+```json
+{"schema":"fsi-private-migration-v1","dealers":[{"ref":"TEST-DEALER","name":"Fictieve dealer","city":"Teststad","active":true}],"licenses":[{"code":"FICTIEVE-TESTCODE","dealer_ref":"TEST-DEALER","active":true,"expires":"2099-12-31","issued_at":null}]}
 ```
 
-Open http://localhost:8787. Bewaar LICENSE_PEPPER veilig en duurzaam buiten Git: verlies of wijziging maakt bestaande gehashte codes onbruikbaar. Gebruik voor productie geen DEV_HTTP, wel een HTTPS reverse proxy, veilige secretopslag, private database met bestandspermissies en back-ups, externe MFA/SSO, passende monitoring en een afzonderlijke hostingomgeving. De standaard binding is loopback. De huidige login is een enkel serverwachtwoord, geen volledige multi-user IAM. Geen PAT nodig in de browser.
+1. Initialiseer de nieuwe database met server.mjs en stop de server. Gebruik een lege doeladministratie.
+2. Maak een versleutelde private databaseback-up met de server gestopt; bewaar ook de relevante SQLite WAL-bestanden of gebruik een correcte SQLite-back-upmethode. Bewaar de sleutel/pepper apart.
+3. Draai `node portal/migrate-private.mjs /privé/migratie.json --check` met dezelfde LICENSE_PEPPER als de server. Dit geeft alleen aantallen en regelnummers van fouten terug, zonder klantgegevens of codes.
+4. Los alle fouten op, controleer aantallen, statussen, datums en dealerreferenties. Voor een overeengekomen tijdelijke overgang met oude codes: zet MIGRATION_APPROVED=YES, LEGACY_CODE_RISK_ACK=YES en DB_PATH in de private uitvoeromgeving en gebruik --apply. De invoer en database moeten buiten Git staan en rechten 0600 hebben. De import is transactioneel en weigert een reeds gevulde administratie; codes worden alleen als HMAC opgeslagen.
+5. Test met fictieve records en controleer daarna beveiligd de werkelijke migratie. De calculator moet nog op de nieuwe server-API worden aangesloten. Werk met een gecontroleerde overgangsperiode en rollbackplan; stop de oude site pas na acceptatie.
 
-## Licentie-API
-POST /api/license/check met JSON { "code": "...", "device": "stabiele willekeurige installatie-ID" }. Geeft valid, expires (inclusief einddatum, Nederlandse tijdzone) en dealer terug indien geldig. De API registreert maximaal tien unieke installatie-ID's per licentie; dit is geen fysieke apparaatattestatie. Vrijgeven verwijdert een registratie en laat herregistratie toe. Een verlenging wordt bij de volgende controle teruggegeven. De bestaande calculator gebruikt deze API nog niet; de huidige productielicenties zijn niet gemigreerd. De browser moet een stabiele installatie-ID en periodieke servercontrole krijgen. Zonder die integratie bestaat nog geen afdwingbare productiebeveiliging.
+**Belangrijk:** oude publieke codes zijn blootgesteld. Het hashen van die codes in een nieuwe database maakt ze niet opnieuw geheim. Roteer alle bestaande codes en admin/TOTP-geheimen tijdens de overgang; voorkom onderbreking door nieuwe codes afzonderlijk aan dealers te verstrekken. Verwijder openbare bronbestanden en behandel Git-historie als blootgesteld. De huidige proefimport is een mogelijke tijdelijke compatibiliteitsroute, niet de definitieve veilige eindtoestand. Geen automatische verlenging, facturering of e-mailverzending.
 
-## Marktmonitor
-IMPORT_BRANDS=1 importeert de 261 huidige merkvermeldingen in een lege database. Factoren zijn bestaande beleidsfactoren, niet opnieuw marktgevalideerd. Voer bronvoorstellen in, keur ze goed of wijs ze af. Export JSON bevat brands, brand_risk en notices. Dit is een patch, geen vervanging van data.json. Voor de calculator hoort brand_risk onder valuation. Nieuwe release-ID's zijn uniek. De wekelijkse ChatGPT-controle levert nog geen automatische API-invoer; beoordeling en export zijn handmatig. Publicatie van meldingen betekent alleen publicatie in de portaal-database, nog geen wijziging aan de live popup.
+## Nog vóór productie
 
-## Vóór productie
-- Maak oude admin/TOTP-gegevens, codes en dealerdata niet langer publiek toegankelijk; roteer blootgestelde geheimen en codes (ook in Git-historie).
-- Beveilig oude issue-workflow tegen onbevoegde triggers en verwijder publieke codecommentaren.
-- Migreer bestaande klanten gecontroleerd naar private database en verstrek nieuwe codes zonder onderbreking.
-- Configureer HTTPS, MFA/SSO, hosting, back-ups, rate limiting achter proxy, monitoring en onafhankelijke beveiligingsreview.
-- Voer integratie- en browsertests uit met testrecords; sluit daarna calculator-licenties, marktupdates en meldingen aan.
-- Auditlog toont acties en referenties; automatische rollback en individuele beheeraccounts zijn nog niet geïmplementeerd.
-
-De nieuwe branch is niet samengevoegd naar main. Bestaande productie blijft ongewijzigd.
+- Integreer de recente beheerfuncties in de serverinterface, verbind de calculator met de licentie-API en test de volledige keten.
+- Controleer de bestaande legacy export met een afgeschermde mapping, met name ontbrekende einddatums. Bevestig metadata die niet in het genormaliseerde formaat zit; geen stilzwijgend gegevensverlies.
+- Configureer private versleutelde databaseback-ups, HTTPS, monitoring, rate limits op proxy en server, herstelprocedure bij verlies van wachtwoord/MFA en onafhankelijke beveiligingsreview.
+- Maximaal tien registratie-ID's is geen fysieke apparaatattestatie. De huidige productie wordt nog niet technisch beperkt.
+- Voer `node --test portal/test.mjs portal/security.test.mjs` uit met fictieve gegevens. Er is nog geen productiehosting, geen echte MFA-sleutel aangemaakt en geen echte administratie gemigreerd.
