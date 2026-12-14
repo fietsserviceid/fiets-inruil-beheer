@@ -49,7 +49,7 @@ jobs:
           title: 'Marktvoorstel: gecontroleerde merkfactoren'
           body: |
             Gegenereerd vanuit Fiets Service ID beheer.
-            Alleen data.json is aangepast. Controleer bronnen en de diff voordat je samenvoegt.
+            Alleen data.json is aangepast, inclusief een nieuwe waarderingshistorie met oude en nieuwe factoren en brononderbouwing. Controleer de diff en bronnen voordat je samenvoegt.
             Workflow: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
           draft: true
       - uses: actions/upload-artifact@v4
