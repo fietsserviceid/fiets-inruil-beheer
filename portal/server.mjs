@@ -21,6 +21,7 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS dealers(id TEXT PRIMARY KEY,name TEXT NOT NULL,city TEXT NOT NULL,active INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS dealer_requests(id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved')), payload TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS licenses(id TEXT PRIMARY KEY,digest TEXT UNIQUE NOT NULL,dealer_id TEXT REFERENCES dealers(id),expires TEXT NOT NULL,active INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS trial_conversions(license_id TEXT PRIMARY KEY REFERENCES licenses(id),created_at TEXT NOT NULL,expires TEXT NOT NULL,price_cents INTEGER NOT NULL,terms TEXT NOT NULL,seen INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,license_id TEXT REFERENCES licenses(id),digest TEXT NOT NULL,last_seen TEXT NOT NULL,UNIQUE(license_id,digest));
 CREATE TABLE IF NOT EXISTS brands(id TEXT PRIMARY KEY,type TEXT NOT NULL,name TEXT NOT NULL,factor REAL NOT NULL,risk REAL NOT NULL,source TEXT NOT NULL,UNIQUE(type,name COLLATE NOCASE));
 CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,type TEXT NOT NULL,name TEXT NOT NULL,factor REAL NOT NULL,risk REAL NOT NULL,source TEXT NOT NULL,status TEXT NOT NULL);
@@ -99,7 +100,7 @@ async function body(req){if(!(req.headers['content-type']||'').startsWith('appli
 const failures=new Map();
 function limit(key,max,windowMs){const t=Date.now();let x=failures.get(key);if(!x||x.until<t)x={count:0,until:t+windowMs};x.count++;failures.set(key,x);return x.count<=max}
 setInterval(()=>{for(const [k,v] of failures)if(v.until<Date.now())failures.delete(k);run('DELETE FROM sessions WHERE expires<?',Date.now())},60000).unref();
-function state(){return {requests:q("SELECT id,created_at,payload FROM dealer_requests WHERE status='pending' ORDER BY created_at DESC").map(r=>({id:r.id,created_at:r.created_at,...requestPayload(JSON.parse(r.payload))})),dealers:q('SELECT id,name,city,active,legacy_ref,email FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at,kind FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
+function state(){return {conversions:q('SELECT c.license_id,c.created_at,c.expires,c.price_cents,c.terms,c.seen,d.name AS dealer_name,d.email FROM trial_conversions c JOIN licenses l ON l.id=c.license_id JOIN dealers d ON d.id=l.dealer_id ORDER BY c.created_at DESC'),requests:q("SELECT id,created_at,payload FROM dealer_requests WHERE status='pending' ORDER BY created_at DESC").map(r=>({id:r.id,created_at:r.created_at,...requestPayload(JSON.parse(r.payload))})),dealers:q('SELECT id,name,city,active,legacy_ref,email FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at,kind FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
 function addDays(day,days){const d=new Date(date(day)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
 function yearEnd(start){const d=new Date(date(start)+'T12:00:00Z'),month=d.getUTCMonth();d.setUTCFullYear(d.getUTCFullYear()+1);if(d.getUTCMonth()!==month)d.setUTCDate(0);return addDays(d.toISOString().slice(0,10),-1)}
 function issueLicense(dealer,expires,kind='annual'){
@@ -150,6 +151,7 @@ record(a,key);break
   if(l.kind==='trial'&&(date(b.expires)!==l.expires||b.active!==false))throw Error('Ongeldig: een proeflicentie kan alleen worden gestopt of handmatig omgezet');
   run('UPDATE licenses SET expires=?,active=? WHERE id=?',date(b.expires),b.active===false?0:1,id);record(a,id);break
  }
+ case 'conversion-seen':{if(!one('SELECT license_id FROM trial_conversions WHERE license_id=?',str(id)))throw Error('Melding onbekend');run('UPDATE trial_conversions SET seen=1 WHERE license_id=?',id);record(a,id);break}
  case 'license-convert-trial':{
   const l=one('SELECT l.id,l.kind,l.expires,d.active AS dealer_active FROM licenses l JOIN dealers d ON d.id=l.dealer_id WHERE l.id=?',str(id));
   if(!l||l.kind!=='trial')throw Error('Ongeldige proeflicentie');
@@ -167,7 +169,26 @@ record(a,key);break
  default:throw Error('Onbekende actie');
  }return result;
 })}
-function checkLicense(b){return tx(()=>{const code=str(b.code,200),device=str(b.device,200);const l=one('SELECT l.id,l.active,l.expires,d.name,d.active AS dealer_active FROM licenses l JOIN dealers d ON d.id=l.dealer_id WHERE l.digest=?',digest('code:'+code));if(!l||!l.active||!l.dealer_active||l.expires<today())return {valid:false,reason:'Ongeldig, geblokkeerd of verlopen'};const dd=digest('device:'+l.id+':'+device),existing=one('SELECT id FROM devices WHERE license_id=? AND digest=?',l.id,dd);if(!existing&&one('SELECT count(*) AS n FROM devices WHERE license_id=?',l.id).n>=10)return {valid:false,reason:'Maximum 10 registraties bereikt'};if(existing)run('UPDATE devices SET last_seen=? WHERE id=?',now(),existing.id);else run('INSERT INTO devices VALUES(?,?,?,?)',uid(),l.id,dd,now());return {valid:true,expires:l.expires,dealer:l.name}})}
+function checkLicense(b){return tx(()=>{const code=str(b.code,200),device=str(b.device,200);const l=one('SELECT l.id,l.active,l.expires,l.kind,d.name,d.active AS dealer_active FROM licenses l JOIN dealers d ON d.id=l.dealer_id WHERE l.digest=?',digest('code:'+code));if(!l||!l.active||!l.dealer_active||l.expires<today())return {valid:false,reason:'Ongeldig, geblokkeerd of verlopen'};const dd=digest('device:'+l.id+':'+device),existing=one('SELECT id FROM devices WHERE license_id=? AND digest=?',l.id,dd);if(!existing&&one('SELECT count(*) AS n FROM devices WHERE license_id=?',l.id).n>=10)return {valid:false,reason:'Maximum 10 registraties bereikt'};if(existing)run('UPDATE devices SET last_seen=? WHERE id=?',now(),existing.id);else run('INSERT INTO devices VALUES(?,?,?,?)',uid(),l.id,dd,now());return {valid:true,expires:l.expires,dealer:l.name,kind:l.kind}})}
+const TRIAL_OFFER={price_cents:9900,terms:'fsi-annual-99-ex-vat-manual-renewal-v1'};
+function convertDealerTrial(b){
+ if(b.accept!==true||b.price_cents!==TRIAL_OFFER.price_cents||b.terms!==TRIAL_OFFER.terms)throw Error('Ongeldige bevestiging van jaarlicentie');
+ return tx(()=>{
+  const code=str(b.code,200),device=str(b.device,200);
+  const l=one('SELECT l.id,l.kind,l.active,l.expires,d.active AS dealer_active FROM licenses l JOIN dealers d ON d.id=l.dealer_id WHERE l.digest=?',digest('code:'+code));
+  if(!l||!l.active||!l.dealer_active||!one('SELECT id FROM devices WHERE license_id=? AND digest=?',l.id,digest('device:'+l.id+':'+device)))throw Error('Ongeldige of niet geregistreerde licentie');
+  const previous=one('SELECT expires FROM trial_conversions WHERE license_id=?',l.id);
+  if(previous&&l.kind==='annual')return {ok:true,kind:'annual',expires:l.expires,already:true};
+  if(l.kind!=='trial')throw Error('Ongeldige proeflicentie');
+  // A registered dealer may convert an expired trial, but never a blocked trial.
+  const start=l.expires>=today()?addDays(l.expires,1):today(),exp=yearEnd(start);
+  run("UPDATE licenses SET kind='annual',expires=? WHERE id=?",exp,l.id);
+  run('INSERT INTO trial_conversions(license_id,created_at,expires,price_cents,terms) VALUES(?,?,?,?,?)',l.id,now(),exp,TRIAL_OFFER.price_cents,TRIAL_OFFER.terms);
+  record('dealer-trial-converted',l.id);
+  return {ok:true,kind:'annual',expires:exp};
+ });
+}
+
 if(env.IMPORT_BRANDS==='1'&&!one('SELECT id FROM brands LIMIT 1')){
   const seed=JSON.parse(readFileSync(new URL('./brands.seed.json',import.meta.url),'utf8'));
   tx(()=>{for(const b of seed)run('INSERT OR IGNORE INTO brands VALUES(?,?,?,?,?,?)',uid(),...brand(b));record('brand-import','Bestaande calculatorfactoren; geen nieuwe marktvalidatie')});
@@ -177,11 +198,16 @@ const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname, method=req.method, ip=req.socket.remoteAddress||'unknown';
  const cors=req.headers.origin===calculatorOrigin?{'Access-Control-Allow-Origin':calculatorOrigin,'Vary':'Origin'}:{};
  try{
- if((path==='/api/license/check'||path==='/api/dealer/request')&&method==='OPTIONS'){if(!cors['Access-Control-Allow-Origin'])return reply(res,403,{error:'Origin'});res.writeHead(204,{...cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type'});return res.end()}
+ if((path==='/api/license/check'||path==='/api/dealer/request'||path==='/api/license/convert-trial')&&method==='OPTIONS'){if(!cors['Access-Control-Allow-Origin'])return reply(res,403,{error:'Origin'});res.writeHead(204,{...cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type'});return res.end()}
  if(path==='/api/dealer/request'&&method==='POST'){
   if(req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});
   if(!limit('dealer-request:'+ip,6,3600000)||!limit('dealer-request-global',80,86400000))return reply(res,429,{error:'Te veel verzoeken'},cors);
   return reply(res,200,submitDealerRequest(await body(req)),cors);
+ }
+ if(path==='/api/license/convert-trial'&&method==='POST'){
+  if(req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});
+  if(!limit('trial-convert:'+ip,15,60000)||!limit('trial-convert-global',100,60000))return reply(res,429,{error:'Te veel verzoeken'},cors);
+  return reply(res,200,convertDealerTrial(await body(req)),cors);
  }
  if(path==='/api/license/check'&&method==='POST'){if(req.headers.origin&&req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});if(!limit('license:'+ip,120,60000))return reply(res,429,{error:'Te veel verzoeken'},cors);return reply(res,200,checkLicense(await body(req)),cors)}
  if(method==='GET'&&path==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer',...(!dev?{'Strict-Transport-Security':'max-age=31536000'}:{}),'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(html)}
