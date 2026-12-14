@@ -1,0 +1,65 @@
+name: Centraal publicatievoorstel
+on:
+  workflow_dispatch:
+    inputs:
+      proposal:
+        description: 'Openbaar JSON-publicatievoorstel of herstelvoorstel'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: calculator-release-proposal
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/market-proposal.test.mjs scripts/settings-proposal.test.mjs scripts/notice-proposal.test.mjs scripts/release-proposal.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          repository: fietsserviceid/fiets-inruil-calculator
+          ref: main
+          path: target
+          token: ${{ secrets.TARGET_REPO_PAT }}
+          persist-credentials: false
+      - name: Validate release against current public register
+        env:
+          RELEASE_PROPOSAL: ${{ inputs.proposal }}
+        run: |
+          node scripts/release-proposal.mjs target
+          git -C target diff --check
+          git -C target diff --name-only > changed-files.txt
+          test -s changed-files.txt
+          if grep -Ev '^(data\.json|notices\.json)$' changed-files.txt; then exit 1; fi
+      - name: Create review PR, never merge automatically
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.TARGET_REPO_PAT }}
+          path: target
+          add-paths: |
+            data.json
+            notices.json
+          branch: publicatie/voorstel-${{ github.run_id }}
+          commit-message: 'Centraal publicatievoorstel'
+          title: 'Centraal publicatievoorstel — controle vereist'
+          body: |
+            Alleen openbare rekengegevens en/of mededelingen zijn aangepast.
+            Controleer prijsimpact en bronnen. Download het herstelvoorstel uit de workflow voordat je samenvoegt.
+            Workflow: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          draft: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: herstelvoorstel-en-aandachtspunten
+          path: |
+            release-reversal.json
+            release-manual-recovery.json
+          retention-days: 90
