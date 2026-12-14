@@ -27,12 +27,25 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.equal((await call('/api/action',{action:'dealer-save',name:'Test'},true,{'X-CSRF-Token':'wrong'})).status,403);
  assert.equal((await call('/api/action',{action:'dealer-save',name:'Test'},true,{Origin:'https://example.invalid'})).status,403);
  const a=async b=>{const r=await call('/api/action',b);assert.equal(r.status,200,JSON.stringify(r.data));return r.data};
- await a({action:'dealer-save',name:'Testdealer',city:'Teststad',active:true});
+ const before=(await call('/api/state')).data;
+ for(const invalid of [{email:'invalid-address'},{email:'test@example.invalid',expires:'2000-01-01'},{email:'test@example.invalid\\r\\nBcc: other@example.invalid'}]){
+  const failed=await call('/api/action',{action:'dealer-create-with-license',name:'Fictieve mislukte dealer',city:'Teststad',email:'test@example.invalid',expires:'2099-12-31',...invalid});
+  assert.equal(failed.status,400);
+ }
+ let after=(await call('/api/state')).data;assert.equal(after.dealers.length,before.dealers.length);assert.equal(after.licenses.length,before.licenses.length);
+ const onboarding=await a({action:'dealer-create-with-license',name:'Fictieve nieuwe dealer',city:'Teststad',email:'dealer@example.invalid',expires:'2099-12-31'});
+ assert.match(onboarding.code,/^FSI-[A-F0-9]{36}$/);
+ assert.deepEqual(onboarding.issued,{dealer_name:'Fictieve nieuwe dealer',email:'dealer@example.invalid',expires:'2099-12-31'});
+ after=(await call('/api/state')).data;assert.equal(after.dealers.length,before.dealers.length+1);assert.equal(after.licenses.length,before.licenses.length+1);
+ assert.ok(!JSON.stringify(after).includes(onboarding.code));assert.ok(!JSON.stringify(after.audit).includes('dealer@example.invalid'));
+ const onboardingDealer=after.dealers.find(d=>d.name==='Fictieve nieuwe dealer');assert.equal(onboardingDealer.email,'dealer@example.invalid');
+ const onboardingLicense=after.licenses.find(l=>l.dealer_id===onboardingDealer.id);assert.equal(onboardingLicense.active,1);assert.match(onboardingLicense.issued_at,/^\d{4}-\d{2}-\d{2}$/);
+ await a({action:'dealer-save',name:'Testdealer',city:'Teststad',email:'existing@example.invalid',active:true});
  let s=(await call('/api/state')).data;assert.ok(s.brands.length>=250);
- const dealer_id=s.dealers[0].id,expires='2099-12-31';
+ const dealer_id=s.dealers.find(d=>d.name==='Testdealer').id,expires='2099-12-31';
  const l=await a({action:'license-create',dealer_id,expires});
- assert.match(l.code,/^FSI-/);
- s=(await call('/api/state')).data;const id=s.licenses[0].id;assert.ok(!JSON.stringify(s).includes(l.code));assert.ok(!('digest' in s.licenses[0]));
+ assert.match(l.code,/^FSI-/);assert.equal(l.issued.email,'existing@example.invalid');
+ s=(await call('/api/state')).data;const id=s.licenses.find(l=>l.dealer_id===dealer_id).id;assert.ok(!JSON.stringify(s).includes(l.code));assert.ok(s.licenses.every(l=>!('digest' in l)));
  const check=async device=>(await call('/api/license/check',{code:l.code,device},false,{Origin:'https://fietsinruil.fietsserviceid.nl'})).data;
  for(let i=0;i<10;i++)assert.equal((await check('test-device-'+i)).valid,true);
  assert.equal((await check('test-device-10')).valid,false);
