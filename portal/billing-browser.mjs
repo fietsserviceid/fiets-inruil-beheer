@@ -50,6 +50,13 @@ try{
  assert.match(await page.locator('#content').innerText(),/TEST-FSI-[0-9]{4}-000001/);
  page.once('dialog',d=>d.accept());const downloadPromise=page.waitForEvent('download');await button('TEST XML').click();const download=await downloadPromise;assert.match(download.suggestedFilename(),/^TEST-FSI-.*\.xml$/);
  await button('Exact-instellingen').click();await field('exact_journal').fill('TEST');await save();assert.ok((await page.locator('#content').innerText()).includes('Wacht op bevestiging accountant'));
+ await nav('Credit & verrekening');await button('+ Originele factuur registreren').click();
+ for(const [k,v] of Object.entries({reference:'VOORBEELD-01',invoice_date:'2027-01-01',start:'2027-01-01',end:'2027-12-31',net_cents:'99'}))await field(k).fill(v);
+ await field('kind').selectOption('calculator');await field('paid').check();await field('no_external_credits').check();await field('confirmed').check();await save();
+ await button('Overstapvoorstel').click();await field('reason').fill('Fictieve overstap');await field('plan_id').selectOption('intro');await field('change_date').fill('2027-07-01');await field('confirmed').check();await save();
+ assert.ok((await page.locator('#content').innerText()).includes('296,56'));
+ await button('Bekijken').click();await page.locator('dialog[open]').getByText('CONCEPT – NIET BOEKEN, BETALEN OF VERSTUREN',{exact:true}).waitFor();await page.locator('dialog[open]').getByRole('button',{name:'Sluiten',exact:true}).click();
+ page.once('dialog',d=>d.accept());await button('Controleren').click();await page.getByText('Gecontroleerd voorstel',{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});await nav('Servicepakketten');assert.equal(await page.locator('#content tbody tr').count(),5);
  assert.deepEqual(errors,[]);
  console.log('Browsercontrole geslaagd: aanmelding, servicepakketten, abonnement, factuurinstellingen, conceptcontrole en Exact-voorbereiding.');
