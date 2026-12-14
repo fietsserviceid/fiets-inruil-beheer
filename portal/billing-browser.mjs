@@ -42,6 +42,10 @@ try{
  page.once('dialog',d=>d.accept());await button('Controleren').click();await page.getByText('Gecontroleerd concept',{exact:true}).waitFor();
  assert.ok((await page.locator('#content').innerText()).includes('356,95'));
  assert.equal(await button('Privé JSON').count(),1);
+ const popupPromise=context.waitForEvent('page');await button('Afdrukken / PDF').click();const popup=await popupPromise;await popup.getByRole('heading',{name:'FACTUURCONCEPT'}).waitFor();
+ assert.ok((await popup.locator('body').innerText()).includes('356,95'));
+ assert.ok((await popup.locator('body').innerText()).includes('Servicepakket inclusief inruilcalculator'));
+ const pdf=await popup.pdf({format:'A4',printBackground:true,preferCSSPageSize:true});assert.ok(pdf.subarray(0,4).toString()==='%PDF');await popup.close();
  await button('Exact-instellingen').click();await field('exact_journal').fill('TEST');await save();assert.ok((await page.locator('#content').innerText()).includes('Wacht op bevestiging accountant'));
  await page.setViewportSize({width:390,height:844});await nav('Servicepakketten');assert.equal(await page.locator('#content tbody tr').count(),5);
  assert.deepEqual(errors,[]);
