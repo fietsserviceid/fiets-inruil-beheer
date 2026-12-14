@@ -9,6 +9,7 @@ import {randomBytes,scryptSync} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as delay} from 'node:timers/promises';
 import {generateMfa,totp} from './mfa.mjs';
+import {actionCenter} from './action-center.mjs';
 test('admin, licenses, devices, market proposals and notices',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'fsi-test-')),salt=randomBytes(16),password=randomBytes(20).toString('hex'),origin='http://127.0.0.1:18787';
  const recoveryPepper=randomBytes(32).toString('hex'),mfa=generateMfa(recoveryPepper);
@@ -290,6 +291,13 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.deepEqual(afterPreferences.drafts,financial.drafts);assert.deepEqual(afterPreferences.mail,financial.mail);
  assert.deepEqual(afterPreferences.dashboard,financial.dashboard);assert.equal(afterPreferences.automation.live_enabled,false);
  assert.equal((await call('/api/action',{action:'billing-mail-send',id:mail.id,confirmed:true})).status,400);
+ const actions=(await call('/api/state')).data.action_center;
+ assert.equal(actions.mode,'manual-only');
+ assert.equal(actions.total,actions.items.length);
+ assert.ok(actions.items.some(i=>i.id==='missing:'+cDraft.draft_id));
+ assert.ok(!actions.items.some(i=>i.id.endsWith(':'+second.draft_id)));
+ assert.ok(!actions.items.some(i=>i.id==='credits:'+up.id));
+ assert.ok(!actions.items.some(i=>i.id==='mail:'+mail.id));
  assert.equal((await call('/api/state',undefined,false)).status,401);
  assert.equal(billing.drafts.find(x=>x.id===second.draft_id).status,'cancelled');
  assert.equal(inspect.prepare('SELECT digest FROM licenses WHERE id=?').get(trialId).digest,original);
@@ -301,4 +309,22 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  s=(await call('/api/state')).data;await a({action:'proposal-approve',id:s.proposals[0].id});s=(await call('/api/state')).data;assert.ok(s.brands.some(x=>x.name==='Testmerk'&&x.risk===.9));
  await a({action:'notice-save',title:'Testbericht',body:'Test',published:true});s=(await call('/api/state')).data;assert.equal(s.notices[0].published,1);assert.ok(s.audit.length>0);
  await call('/api/logout',{});assert.equal((await call('/api/state')).status,401);
+});
+
+test('action center read-only signals, boundaries, status changes and dealer isolation',()=>{
+ const today='2027-01-01',d={id:'a',active:1},blocked={id:'b',active:0};
+ const license=(id,expires,extra={})=>({id,dealer_id:'a',active:1,kind:'annual',expires,...extra});
+ const s={dealers:[d,blocked],licenses:[license('expired','2026-12-31'),license('today',today),license('seven','2027-01-08'),license('eight','2027-01-09'),license('thirty','2027-01-31'),license('later','2027-02-01'),license('blocked','2027-01-02',{dealer_id:'b'}),license('disabled','2027-01-02',{active:0}),license('invalid','2027-02-30')],requests:[{id:'r',name:'Fictieve aanvraag'}],conversions:[{license_id:'seven',dealer_name:'Fictief',seen:0},{license_id:'today',seen:1}],billing:{periods:[{id:'p',dealer_id:'a',status:'draft',end:'2027-01-30',plan_name:'Pakket'},{id:'p2',dealer_id:'a',status:'draft',end:'2028-01-01',plan_name:'Pakket'},{id:'p3',dealer_id:'a',status:'cancelled',end:today},{id:'p4',dealer_id:'b',status:'draft',end:today}],drafts:[{id:'f',period_id:'p',status:'draft'},{id:'f2',period_id:'p2',status:'draft'},{id:'f3',period_id:'p2',status:'draft'},{id:'f4',period_id:'p3',status:'cancelled'}],reviews:[{draft_id:'f3'}],readiness:[{draft_id:'f',missing:['factuuradres']},{draft_id:'f2',missing:[]}],adjustments:{proposals:[{id:'credit',status:'draft',kind:'credit',snapshot:{original:{dealer_id:'a',reference:'TEST'}}},{id:'done',status:'reviewed',snapshot:{original:{dealer_id:'a'}}}]},mail:{queue:[{id:'m',draft_id:'f3',status:'prepared'},{id:'done',draft_id:'f3',status:'simulated'},{id:'revoked',draft_id:'f3',status:'prepared',revoked_at:today}]}}};
+ const before=JSON.stringify(s),a=actionCenter(s,today),ids=a.items.map(i=>i.id);
+ assert.equal(JSON.stringify(s),before);
+ assert.equal(a.mode,'manual-only');assert.equal(a.total,13);assert.equal(a.high,6);
+ assert.equal(new Set(ids).size,a.total);assert.equal(a.categories.reduce((n,c)=>n+c.count,0),a.total);
+ assert.ok(ids.includes('licenses:seven'));assert.ok(ids.includes('licenses:thirty'));assert.ok(ids.includes('licenses:invalid'));
+ assert.ok(!ids.includes('licenses:later'));assert.ok(!ids.includes('licenses:blocked'));assert.ok(!ids.includes('licenses:disabled'));
+ assert.ok(!ids.includes('subscriptions:p3'));assert.ok(!ids.includes('subscriptions:p4'));assert.ok(!ids.includes('review:f3'));
+ assert.equal(a.items.find(i=>i.id==='licenses:seven').priority,'high');assert.equal(a.items.find(i=>i.id==='licenses:eight').priority,'normal');
+ assert.ok(a.items.filter(i=>i.dealer_id).every(i=>i.dealer_id==='a'));
+ s.requests=[];s.conversions[0].seen=1;s.billing.reviews.push({draft_id:'f2'});s.billing.adjustments.proposals[0].status='reviewed';s.billing.mail.queue[0].status='simulated';
+ const next=actionCenter(s,today);assert.equal(next.total,a.total-5);
+ for(const id of ['requests:r','conversions:seven','review:f2','credits:credit','mail:m'])assert.ok(!next.items.some(i=>i.id===id));
 });
