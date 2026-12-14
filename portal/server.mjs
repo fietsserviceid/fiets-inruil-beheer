@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expir
 CREATE TABLE IF NOT EXISTS mfa_state(id INTEGER PRIMARY KEY CHECK(id=1),config TEXT NOT NULL,last_counter INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mfa_recovery(digest TEXT PRIMARY KEY,used INTEGER NOT NULL);`);
 // Add metadata columns without discarding existing prototype records.
-for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['dealers','email',"TEXT NOT NULL DEFAULT ''"],['dealers','contact',"TEXT NOT NULL DEFAULT ''"],['dealers','phone',"TEXT NOT NULL DEFAULT ''"],['dealers','address',"TEXT NOT NULL DEFAULT ''"],['dealers','postcode',"TEXT NOT NULL DEFAULT ''"],['dealers','kvk',"TEXT NOT NULL DEFAULT ''"],['dealers','vat',"TEXT NOT NULL DEFAULT ''"],['licenses','issued_at','TEXT']]){
+for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['dealers','email',"TEXT NOT NULL DEFAULT ''"],['licenses','issued_at','TEXT']]){
  if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
 }
 const q=(sql,...args)=>db.prepare(sql).all(...args), one=(sql,...args)=>db.prepare(sql).get(...args), run=(sql,...args)=>db.prepare(sql).run(...args);
@@ -51,7 +51,7 @@ function requestField(v,max,required=false){
 }
 function requestPayload(b){
  if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Ongeldige aanvraag');
- return {name:requestField(b.name,160,true),contact:requestField(b.contact,160,true),email:dealerEmail(requestField(b.email,254,true),true),phone:requestField(b.phone,40),address:requestField(b.address,200),postcode:requestField(b.postcode,20),city:requestField(b.city,160,true),kvk:requestField(b.kvk,30),vat:requestField(b.vat,40)};
+ return {name:requestField(b.name,160,true),city:requestField(b.city,160,true),email:dealerEmail(requestField(b.email,254,true),true)};
 }
 function submitDealerRequest(b){
  if(b.website)throw Error('Ongeldige aanvraag');
@@ -99,7 +99,7 @@ async function body(req){if(!(req.headers['content-type']||'').startsWith('appli
 const failures=new Map();
 function limit(key,max,windowMs){const t=Date.now();let x=failures.get(key);if(!x||x.until<t)x={count:0,until:t+windowMs};x.count++;failures.set(key,x);return x.count<=max}
 setInterval(()=>{for(const [k,v] of failures)if(v.until<Date.now())failures.delete(k);run('DELETE FROM sessions WHERE expires<?',Date.now())},60000).unref();
-function state(){return {requests:q("SELECT id,created_at,payload FROM dealer_requests WHERE status='pending' ORDER BY created_at DESC").map(r=>({id:r.id,created_at:r.created_at,...JSON.parse(r.payload)})),dealers:q('SELECT * FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
+function state(){return {requests:q("SELECT id,created_at,payload FROM dealer_requests WHERE status='pending' ORDER BY created_at DESC").map(r=>({id:r.id,created_at:r.created_at,...requestPayload(JSON.parse(r.payload))})),dealers:q('SELECT id,name,city,active,legacy_ref,email FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
 function issueLicense(dealer,expires){
  if(!dealer?.active)throw Error('Kies een actieve dealer');
  const exp=date(expires);if(exp<today())throw Error('Vervaldatum ligt in het verleden');
@@ -122,7 +122,7 @@ function action(b){return tx(()=>{
   const p=requestPayload(b),key=uid();
   if(!date(b.expires)||b.expires<today())throw Error('Vervaldatum ligt in het verleden');
   if(one('SELECT id FROM dealers WHERE lower(email)=lower(?) AND email<>\'\'',p.email))throw Error('Deze dealer bestaat al; controleer de administratie');
-  run('INSERT INTO dealers(id,name,city,active,email,contact,phone,address,postcode,kvk,vat) VALUES(?,?,?,1,?,?,?,?,?,?,?)',key,p.name,p.city,p.email,p.contact,p.phone,p.address,p.postcode,p.kvk,p.vat);
+  run('INSERT INTO dealers(id,name,city,active,email) VALUES(?,?,?,1,?)',key,p.name,p.city,p.email);
   record('dealer-save',key);
   result=issueLicense({id:key,name:p.name,email:p.email,active:1},b.expires);
   run("UPDATE dealer_requests SET status='approved',payload='{}' WHERE id=?",requestId);
@@ -133,7 +133,7 @@ function action(b){return tx(()=>{
   const old=id?one('SELECT email FROM dealers WHERE id=?',key):null;
   const email=Object.hasOwn(b,'email')?dealerEmail(b.email):old?.email||'';
   run('INSERT INTO dealers(id,name,city,active,email) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,active=excluded.active,email=excluded.email',key,name,city,b.active===false?0:1,email);
-  for(const [field,max] of [['contact',160],['phone',40],['address',200],['postcode',20],['kvk',30],['vat',40]])if(Object.hasOwn(b,field))run('UPDATE dealers SET '+field+'=? WHERE id=?',requestField(b[field],max),key);record(a,key);break
+record(a,key);break
  }
  case 'dealer-create-with-license':{
   if(id)throw Error('Ongeldige actie voor bestaande dealer');
