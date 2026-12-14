@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {applyRelease} from './release-proposal.mjs';
+const data=()=>({brands:{Ebike:{Gazelle:1}},valuation:{brand_risk:{},curves:Object.fromEntries(['Ebike','Stadsfiets','Bakfiets','Speedpedelec','sport'].map(k=>[k,Array.from({length:16},(_,i)=>.9-i*.05)])),condition:{Nieuwstaat:1,Goed:.95,Redelijk:.85,Slecht:.65},battery:{Nieuwstaat:0,Goed:50,Redelijk:125,Matig:250,Slecht:350,'Defect/Geen accu':500,Onbekend:150},dealer_defaults:{repair:100,reserve:75,tax:75,margin:20}},types:[{type:'Ebike'}]});
+const register=()=>({schema:'fiets-service-id-meldingen-v1',notices:[]});
+const brand={type:'Ebike',name:'Gazelle',old_factor:1,old_risk:1,factor:.95,risk:.9,source:'Openbare bron ter beoordeling'};
+const setting={group:'dealer_defaults',key:'margin',old_value:20,value:25};
+const notice={id:'release-test-01',title:'Testbericht',body:'Testmededeling'};
+const p=(extra={})=>({schema:'fiets-service-id-publicatie-v1',status:'review_required',brands:[brand],settings:[setting],notice,...extra});
+test('combined proposal and inverse restore only numeric values',()=>{const d=data(),n=register(),r=applyRelease(d,n,p(),{run_id:'123'});assert.equal(r.data.brands.Ebike.Gazelle,.95);assert.equal(r.data.valuation.dealer_defaults.margin,25);assert.equal(r.register.notices.length,1);assert.equal(d.brands.Ebike.Gazelle,1);assert.equal(n.notices.length,0);const back=applyRelease(r.data,r.register,r.reversal);assert.equal(back.data.brands.Ebike.Gazelle,1);assert.equal(back.data.valuation.dealer_defaults.margin,20);assert.equal(back.data.valuation.brand_history.length,2);assert.equal(back.register.notices.length,1);assert.equal(r.manual.notice.correction_required,true)});
+test('stale settings fail whole release without mutation',()=>{const d=data();assert.throws(()=>applyRelease(d,register(),p({settings:[{...setting,old_value:0}]})));assert.equal(d.brands.Ebike.Gazelle,1)});
+test('new brand restoration remains manual',()=>{const r=applyRelease(data(),register(),p({brands:[{...brand,name:'Testmerk',old_factor:null,old_risk:null}],settings:[],notice:null}));assert.equal(r.reversal.brands.length,0);assert.equal(r.manual.new_brands[0].name,'Testmerk')});
+test('reject empty, extra keys, invalid notice, secrets',()=>{for(const x of [p({brands:[],settings:[],notice:null}),p({codes:[]}),p({notice:{...notice,id:'bad'}}),p({brands:[{...brand,source:'github_pat_FAKE_TEST'}]})])assert.throws(()=>applyRelease(data(),register(),x))});
+test('notice only leaves data untouched',()=>{const r=applyRelease(data(),register(),p({brands:[],settings:[]}));assert.equal(r.changed.data,false);assert.equal(r.changed.notices,true)});
+test('stale inverse cannot overwrite newer changes',()=>{const r=applyRelease(data(),register(),p());const newer=structuredClone(r.data);newer.brands.Ebike.Gazelle=.8;assert.throws(()=>applyRelease(newer,r.register,r.reversal),/Verouderd/)});
