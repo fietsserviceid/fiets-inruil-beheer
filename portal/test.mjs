@@ -27,6 +27,25 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.equal((await call('/api/action',{action:'dealer-save',name:'Test'},true,{'X-CSRF-Token':'wrong'})).status,403);
  assert.equal((await call('/api/action',{action:'dealer-save',name:'Test'},true,{Origin:'https://example.invalid'})).status,403);
  const a=async b=>{const r=await call('/api/action',b);assert.equal(r.status,200,JSON.stringify(r.data));return r.data};
+ const initial=(await call('/api/state')).data;
+ const application={name:'Fictieve aanvraagdealer',city:'Teststad',email:'aanvraag@example.invalid',contact:'NIET-OPSLAAN',phone:'NIET-OPSLAAN',address:'NIET-OPSLAAN',postcode:'NIET-OPSLAAN',kvk:'NIET-OPSLAAN',vat:'NIET-OPSLAAN'};
+ const submit=async body=>call('/api/dealer/request',body,false,{Origin:'https://fietsinruil.fietsserviceid.nl'});
+ assert.equal((await call('/api/dealer/request',application,false,{Origin:'https://example.invalid'})).status,403);
+ assert.equal((await submit({...application,email:'invalid'})).status,400);
+ const req1=await submit(application);assert.equal(req1.status,200);assert.match(req1.data.reference,/^AAN-[A-F0-9]{16}$/);
+ const req2=await submit({...application,contact:'ANDERE-OPTIONELE-GEGEVENS'});assert.equal(req2.data.reference,req1.data.reference);
+ assert.equal((await call('/api/state',undefined,false)).status,401);
+ let requestState=(await call('/api/state')).data;assert.equal(requestState.requests.length,1);assert.equal(requestState.dealers.length,initial.dealers.length);assert.equal(requestState.licenses.length,initial.licenses.length);
+ assert.deepEqual(Object.keys(requestState.requests[0]).sort(),['id','created_at','name','city','email'].sort());
+ assert.ok(!JSON.stringify(requestState).includes('NIET-OPSLAAN'));
+ assert.equal((await call('/api/action',{action:'dealer-request-approve',id:req1.data.reference,...application,expires:'2099-12-31'},false)).status,401);
+ const approved=await a({action:'dealer-request-approve',id:req1.data.reference,name:application.name,city:application.city,email:application.email,expires:'2099-12-31'});
+ assert.match(approved.code,/^FSI-/);
+ requestState=(await call('/api/state')).data;assert.equal(requestState.requests.length,0);assert.equal(requestState.dealers.length,initial.dealers.length+1);assert.equal(requestState.licenses.length,initial.licenses.length+1);
+ assert.ok(!JSON.stringify(requestState).includes(approved.code));
+ assert.equal((await call('/api/action',{action:'dealer-request-approve',id:req1.data.reference,...application,expires:'2099-12-31'})).status,400);
+ const req3=await submit({...application,name:'Fictieve afwijzing',email:'afwijzing@example.invalid'});assert.equal(req3.status,200);
+ await a({action:'dealer-request-reject',id:req3.data.reference});assert.equal((await call('/api/state')).data.requests.length,0);
  const before=(await call('/api/state')).data;
  for(const invalid of [{email:'invalid-address'},{email:'test@example.invalid',expires:'2000-01-01'},{email:'test@example.invalid\\r\\nBcc: other@example.invalid'}]){
   const failed=await call('/api/action',{action:'dealer-create-with-license',name:'Fictieve mislukte dealer',city:'Teststad',email:'test@example.invalid',expires:'2099-12-31',...invalid});
