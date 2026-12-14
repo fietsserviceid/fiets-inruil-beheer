@@ -37,7 +37,7 @@ export function adjustmentService(db,{uid,now,date,yearEnd,record,invoiceAmounts
  function action(b){
   switch(b.action){
    case 'billing-source-create':{
-    if(b.confirmed!==true)throw Error('Ongeldige bevestiging: controleer de originele factuur en eerdere correcties');
+    if(b.confirmed!==true||b.no_external_credits!==true)throw Error('Ongeldige bevestiging: controleer originele factuur en bevestig dat er geen eerdere externe credits zijn');
     const d=dealer(b.dealer_id),reference=text(b.reference,100),kind=b.kind;
     if(!['calculator','service'].includes(kind))throw Error('Ongeldig oorspronkelijk pakket');
     if(/^TEST[- ]/i.test(reference))throw Error('Ongeldig: een testdocument is geen oorspronkelijke factuur');
@@ -71,6 +71,8 @@ export function adjustmentService(db,{uid,now,date,yearEnd,record,invoiceAmounts
      upgrade={plan_id:p.id,plan_name:p.name,tariff:b.tariff,start:change,end:yearEnd(change),...calc,package:full,balance:{net_cents:full.net_cents-refund.net_cents,vat_cents:full.vat_cents-refund.vat_cents,total_cents:full.total_cents-refund.total_cents}};
     }else throw Error('Ongeldig voorsteltype');
     if(credit>available)throw Error('Ongeldig: creditbedrag overschrijdt resterend oorspronkelijk bedrag');
+    const usedVat=all("SELECT snapshot FROM billing_adjustments WHERE source_id=? AND status<>'cancelled'",s.id).reduce((n,r)=>n+JSON.parse(r.snapshot).credit.vat_cents,0);
+    if(usedVat+invoiceAmounts(credit).vat_cents>invoiceAmounts(s.net_cents).vat_cents)throw Error('Ongeldig: btw-afronding vereist handmatige beoordeling');
     const key=uid(),snap={schema:'fsi-correctievoorstel-v1',status:'CONCEPT – NIET BOEKEN, BETALEN OF VERSTUREN',original:{reference:s.reference,invoice_date:s.invoice_date,kind:s.kind,start:s.start,end:s.end,net_cents:s.net_cents,paid:!!s.paid,dealer_id:s.dealer_id},reason,credit:{...invoiceAmounts(credit),vat_rate:21},upgrade};
     run("INSERT INTO billing_adjustments VALUES(?,?,?,?,?,'draft',NULL,?)",key,s.id,kind,reason,now(),JSON.stringify(snap));
     record(b.action,key);return {ok:true,id:key,...snap};
