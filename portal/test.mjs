@@ -248,7 +248,26 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  adj=(await call('/api/state')).data.billing.adjustments;assert.equal(adj.sources.find(s=>s.id===src.id).available_cents,4909);assert.equal(adj.proposals.find(p=>p.id===credit.id).status,'cancelled');
  const unpaid=await a({...sourcePayload,reference:'VOORBEELD-2027-02',paid:false});
  assert.equal((await call('/api/action',{...upgradePayload,source_id:unpaid.id})).status,400);
- assert.equal((await call('/api/state')).data.billing.drafts.length,3);
+ // Financial dashboard is a planning view, not actual invoicing or payment data.
+ const financial=(await call('/api/state')).data.billing;
+ assert.equal(financial.drafts.length,3);
+ const dashboard=financial.dashboard;
+ assert.equal(dashboard.basis,'startjaar-conceptperiode');
+ const summary=dashboard.by_year.reduce((acc,y)=>({count:acc.count+y.total.count,net:acc.net+y.total.net_cents,vat:acc.vat+y.total.vat_cents,gross:acc.gross+y.total.total_cents,cancelled:acc.cancelled+y.cancelled.count,checked:acc.checked+y.checked.count}),{count:0,net:0,vat:0,gross:0,cancelled:0,checked:0});
+ assert.deepEqual(summary,{count:2,net:39400,vat:8274,gross:47674,cancelled:1,checked:1});
+ for(const y of dashboard.by_year){
+  assert.equal(y.monthly.length,12);
+  assert.equal(y.monthly.reduce((n,m)=>n+m.net_cents,0),y.total.net_cents);
+  assert.equal(y.plans.reduce((n,p)=>n+p.net_cents,0),y.total.net_cents);
+  assert.equal(y.checked.count+y.pending.count+y.incomplete.count,y.total.count);
+  assert.equal(y.checked.total_cents+y.pending.total_cents+y.incomplete.total_cents,y.total.total_cents);
+ }
+ assert.equal(dashboard.credits.reviewed.total_cents,6039);assert.equal(dashboard.credits.cancelled.total_cents,5940);
+ assert.equal(dashboard.upgrades.reviewed.total_cents,29656);
+ assert.deepEqual(dashboard.mail,{prepared:0,simulated:0,cancelled:1,revoked:1});
+ assert.deepEqual(dashboard.actual,{available:false,issued_cents:null,received_cents:null,outstanding_cents:null,overdue_cents:null});
+ assert.equal(dashboard.exact_connected,false);
+ assert.equal((await call('/api/state',undefined,false)).status,401);
  assert.equal(billing.drafts.find(x=>x.id===second.draft_id).status,'cancelled');
  assert.equal(inspect.prepare('SELECT digest FROM licenses WHERE id=?').get(trialId).digest,original);
  assert.equal((await trialCheck(buy.device)).kind,'annual');
