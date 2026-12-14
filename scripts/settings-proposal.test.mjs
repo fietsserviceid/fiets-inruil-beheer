@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {applySettings} from './settings-proposal.mjs';
+const d=()=>({brands:{Ebike:{Gazelle:1}},valuation:{curves:Object.fromEntries(['Ebike','Stadsfiets','Bakfiets','Speedpedelec','sport'].map(k=>[k,Array.from({length:16},(_,i)=>.9-i*.05)])),condition:{Nieuwstaat:1,Goed:.95,Redelijk:.85,Slecht:.65},battery:{Nieuwstaat:0,Goed:50,Redelijk:125,Matig:250,Slecht:350,'Defect/Geen accu':500,Onbekend:150},dealer_defaults:{repair:100,reserve:75,tax:75,margin:20},brand_risk:{}}});
+const p=changes=>({schema:'fiets-service-id-rekenvoorstel-v1',status:'review_required',changes});
+const change={group:'dealer_defaults',key:'margin',old_value:20,value:25};
+test('only selected setting changed',()=>{const before=d(),r=applySettings(before,p([change]));assert.equal(r.valuation.dealer_defaults.margin,25);assert.equal(before.valuation.dealer_defaults.margin,20);assert.deepEqual(r.brands,before.brands);assert.deepEqual(r.valuation.curves,before.valuation.curves)});
+test('stale, invalid, duplicate, no-op',()=>{for(const changes of [[{...change,old_value:10}],[{...change,value:91}],[{...change,key:'__proto__'}],[change,change],[{...change,value:20}],[{...change,group:'brand_risk'}]])assert.throws(()=>applySettings(d(),p(changes)))});
+test('curves must have 16 nonincreasing factors',()=>{const before=d(),old_value=before.valuation.curves.Ebike;assert.throws(()=>applySettings(before,p([{group:'curves',key:'Ebike',old_value,value:[.8,.9]}])));const value=old_value.map(x=>x*.9);assert.deepEqual(applySettings(before,p([{group:'curves',key:'Ebike',old_value,value}])).valuation.curves.Ebike,value)});
+test('condition and battery order',()=>{assert.throws(()=>applySettings(d(),p([{group:'condition',key:'Goed',old_value:.95,value:.5}])));assert.throws(()=>applySettings(d(),p([{group:'battery',key:'Goed',old_value:50,value:600}])))});
