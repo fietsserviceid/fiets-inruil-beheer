@@ -267,6 +267,29 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.deepEqual(dashboard.mail,{prepared:0,simulated:0,cancelled:1,revoked:1});
  assert.deepEqual(dashboard.actual,{available:false,issued_cents:null,received_cents:null,outstanding_cents:null,overdue_cents:null});
  assert.equal(dashboard.exact_connected,false);
+ // Preference changes never turn on production features, including direct API attempts.
+ const automation=financial.automation;
+ assert.equal(automation.mode,'preparation-only');assert.equal(automation.live_enabled,false);
+ assert.equal(automation.features.length,9);assert.equal(automation.history.length,0);
+ assert.ok(automation.features.every(f=>!f.desired&&!f.active&&!f.activation_allowed&&f.blockers.length));
+ const pref={action:'billing-automation-preference',id:'mail',desired:true,confirmed:true};
+ assert.equal((await call('/api/action',pref,false)).status,401);
+ for(const invalid of [{...pref,confirmed:false},{...pref,desired:'true'},{...pref,id:'unknown'},{...pref,active:true},{...pref,action:'billing-automation-activate'}]){
+  assert.equal((await call('/api/action',invalid)).status,400);
+ }
+ await a(pref);assert.equal((await a(pref)).already,true);
+ let config=(await call('/api/state')).data.billing.automation;
+ assert.equal(config.features.find(f=>f.id==='mail').desired,true);
+ assert.equal(config.history.length,1);
+ assert.ok(config.features.every(f=>!f.active&&!f.activation_allowed));
+ await a({...pref,id:'exact'});await a({...pref,desired:false});
+ config=(await call('/api/state')).data.billing.automation;
+ assert.equal(config.history.length,3);assert.equal(config.features.find(f=>f.id==='mail').desired,false);assert.equal(config.features.find(f=>f.id==='exact').desired,true);
+ assert.ok(config.features.filter(f=>['renewal','reminders','blocking'].includes(f.id)).every(f=>!f.desired));
+ const afterPreferences=(await call('/api/state')).data.billing;
+ assert.deepEqual(afterPreferences.drafts,financial.drafts);assert.deepEqual(afterPreferences.mail,financial.mail);
+ assert.deepEqual(afterPreferences.dashboard,financial.dashboard);assert.equal(afterPreferences.automation.live_enabled,false);
+ assert.equal((await call('/api/action',{action:'billing-mail-send',id:mail.id,confirmed:true})).status,400);
  assert.equal((await call('/api/state',undefined,false)).status,401);
  assert.equal(billing.drafts.find(x=>x.id===second.draft_id).status,'cancelled');
  assert.equal(inspect.prepare('SELECT digest FROM licenses WHERE id=?').get(trialId).digest,original);
