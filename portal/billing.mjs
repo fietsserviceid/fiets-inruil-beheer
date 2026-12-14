@@ -3,6 +3,7 @@ import {testInvoice} from './invoice-test-xml.mjs';
 import {installAdjustments,adjustmentService} from './billing-adjustments.mjs';
 import {installMail,mailService} from './billing-mail.mjs';
 import {financialDashboard} from './billing-dashboard.mjs';
+import {installAutomationSettings,automationSettings} from './billing-automation.mjs';
 export const DEFAULT_PLANS=Object.freeze([
  {id:'calculator',name:'Alleen inruilcalculator',first_cents:9900,renewal_cents:9900,service:0},
  {id:'loyalty',name:'Bestaande dealers – loyaliteitstarief',first_cents:49500,renewal_cents:69500,service:1},
@@ -25,6 +26,7 @@ export function installBilling(db){
  `);
  installAdjustments(db);
  installMail(db);
+ installAutomationSettings(db);
  const ins=db.prepare('INSERT OR IGNORE INTO billing_plans VALUES(?,?,?,?,?)');
  for(const p of DEFAULT_PLANS)ins.run(p.id,p.name,p.first_cents,p.renewal_cents,p.service);
 }
@@ -36,6 +38,7 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
  const money=v=>{invoiceAmounts(v);return v};
  const dealer=v=>{const d=one('SELECT id,active FROM dealers WHERE id=?',id(v));if(!d?.active)throw Error('Kies een actieve dealer');return d};
  const mail=mailService(db,{uid,now,record});
+ const automation=automationSettings(db,{now,record});
  const adjustments=adjustmentService(db,{uid,now,date,yearEnd,record,invoiceAmounts});
  const settings=()=>({...DEFAULT_SETTINGS,...JSON.parse(one('SELECT payload FROM billing_settings WHERE id=1')?.payload||'{}')});
  function validIban(v){if(!/^NL[0-9]{2}[A-Z]{4}[0-9]{10}$/.test(v))return false;let rem=0;for(const c of v.slice(4)+v.slice(0,4)){for(const n of /[A-Z]/.test(c)?String(c.charCodeAt(0)-55):c)rem=(rem*10+Number(n))%97}return rem===1}
@@ -55,7 +58,7 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
   if(!validIban(cfg.iban))missing.push('geldige Nederlandse IBAN');
   return {missing,snapshot:{schema:'fsi-factuurvoorbereiding-v2',status:'CONCEPT – NIET BOEKEN OF VERSTUREN',concept_id:x.id,created_at:x.created_at,seller:{name:cfg.seller_name,address:cfg.address,postcode:cfg.postcode,city:cfg.city,country:'NL',kvk:cfg.kvk,vat_id:cfg.vat_id,iban:cfg.iban},dealer:{name:d?.name||'',email:d?.email||'',address:profile?.address||'',postcode:profile?.postcode||'',city:profile?.city||'',country:profile?.country||'',exact_ref:profile?.exact_ref||''},description:p.plan_name,plan_id:p.plan_id,lines:[{id:'1',description:p.plan_name,quantity:1,unit:'C62',unit_price_cents:x.net_cents,line_net_cents:x.net_cents,vat_category:'S',vat_rate:21}],period:{start:p.start,end:p.end,year:p.year_no},amounts:{currency:'EUR',net_cents:x.net_cents,vat_rate:21,vat_cents:x.vat_cents,total_cents:x.total_cents},payment_days:cfg.payment_days,proposed_number_prefix:cfg.number_prefix,exact_mapping:{division:cfg.exact_division,journal:cfg.exact_journal,revenue:cfg.exact_revenue,vat:cfg.exact_vat,accountant_confirmed:cfg.exact_confirmed},exact_status:'niet gekoppeld'}};
  }
- function state(){const data={mail:mail.state(),adjustments:adjustments.state(),test_documents:all('SELECT t.id,t.review_id,t.test_number,t.created_at,t.issue_date,t.due_date,r.draft_id,r.revoked_at FROM billing_test_documents t JOIN billing_reviews r ON r.id=t.review_id ORDER BY t.created_at DESC'),settings:settings(),reviews:all('SELECT id,draft_id,reviewed_at,snapshot FROM billing_reviews WHERE revoked_at IS NULL').map(r=>({...r,snapshot:JSON.parse(r.snapshot)})),readiness:all("SELECT id FROM billing_drafts WHERE status='draft'").map(x=>({draft_id:x.id,missing:buildSnapshot(x.id).missing})),plans:all('SELECT * FROM billing_plans ORDER BY rowid'),periods:all('SELECT * FROM billing_periods ORDER BY start DESC,created_at DESC'),drafts:all('SELECT * FROM billing_drafts ORDER BY created_at DESC'),profiles:all('SELECT * FROM billing_profiles')};return {...data,dashboard:financialDashboard(data,Number(today().slice(0,4)))}}
+ function state(){const data={automation:automation.state(),mail:mail.state(),adjustments:adjustments.state(),test_documents:all('SELECT t.id,t.review_id,t.test_number,t.created_at,t.issue_date,t.due_date,r.draft_id,r.revoked_at FROM billing_test_documents t JOIN billing_reviews r ON r.id=t.review_id ORDER BY t.created_at DESC'),settings:settings(),reviews:all('SELECT id,draft_id,reviewed_at,snapshot FROM billing_reviews WHERE revoked_at IS NULL').map(r=>({...r,snapshot:JSON.parse(r.snapshot)})),readiness:all("SELECT id FROM billing_drafts WHERE status='draft'").map(x=>({draft_id:x.id,missing:buildSnapshot(x.id).missing})),plans:all('SELECT * FROM billing_plans ORDER BY rowid'),periods:all('SELECT * FROM billing_periods ORDER BY start DESC,created_at DESC'),drafts:all('SELECT * FROM billing_drafts ORDER BY created_at DESC'),profiles:all('SELECT * FROM billing_profiles')};return {...data,dashboard:financialDashboard(data,Number(today().slice(0,4)))}}
  function create({dealer_id,plan_id,start,previous_id=null,conversion_id=null,accepted_price=null,accepted_end=null}){
   dealer(dealer_id);const p=one('SELECT * FROM billing_plans WHERE id=?',id(plan_id));if(!p)throw Error('Onbekend servicepakket');
   start=date(start);const end=accepted_end===null?yearEnd(start):date(accepted_end);
@@ -73,6 +76,7 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
   record('billing-draft-created',draft);return {ok:true,period_id:key,draft_id:draft,...a};
  }
  function action(b){
+  if(b.action.startsWith('billing-automation-'))return automation.action(b);
   if(b.action.startsWith('billing-mail-'))return mail.action(b);
   if(b.action.startsWith('billing-source-')||b.action.startsWith('billing-adjustment-'))return adjustments.action(b);
   switch(b.action){
