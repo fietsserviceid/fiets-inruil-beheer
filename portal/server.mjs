@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync,existsSync,statSync } from 'node:fs';
 import {decodeBase32,matchCounter,recoveryHash} from './mfa.mjs';
 const env=process.env, dev=env.DEV_HTTP==='1';
 const origin=env.PORTAL_ORIGIN||'http://localhost:8787';
@@ -14,6 +14,8 @@ if(!pepper||pepper.length<32||!passwordHash||!/^[a-f0-9]{32}:[a-f0-9]{128}$/.tes
 const totpSecret=env.ADMIN_TOTP_SECRET,recoveryPepper=env.MFA_RECOVERY_PEPPER,recoveryHashes=(env.MFA_RECOVERY_HASHES||'').split(',');
 decodeBase32(totpSecret);
 if(!recoveryPepper||recoveryPepper.length<32||recoveryHashes.length!==10||new Set(recoveryHashes).size!==10||recoveryHashes.some(h=>!/^[a-f0-9]{64}$/.test(h)))throw Error('Configureer MFA en herstelcodes vóór het starten');
+process.umask(0o077);
+if(!dev&&(!env.DB_PATH||!env.DB_PATH.startsWith('/')||(existsSync(env.DB_PATH)&&(statSync(env.DB_PATH).mode&0o077)!==0)))throw Error('Gebruik een privé DB_PATH met rechten 0600');
 const db=new DatabaseSync(env.DB_PATH||'portal.sqlite');
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS dealers(id TEXT PRIMARY KEY,name TEXT NOT NULL,city TEXT NOT NULL,active INTEGER NOT NULL);
