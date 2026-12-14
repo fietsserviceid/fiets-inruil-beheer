@@ -46,6 +46,9 @@ try{
  assert.ok((await popup.locator('body').innerText()).includes('356,95'));
  assert.ok((await popup.locator('body').innerText()).includes('Servicepakket inclusief inruilcalculator'));
  const pdf=await popup.pdf({format:'A4',printBackground:true,preferCSSPageSize:true});assert.ok(pdf.subarray(0,4).toString()==='%PDF');await popup.close();
+ page.once('dialog',d=>d.accept());await button('Testnummer & XML').click();await button('TEST XML').waitFor();
+ assert.match(await page.locator('#content').innerText(),/TEST-FSI-[0-9]{4}-000001/);
+ page.once('dialog',d=>d.accept());const downloadPromise=page.waitForEvent('download');await button('TEST XML').click();const download=await downloadPromise;assert.match(download.suggestedFilename(),/^TEST-FSI-.*\.xml$/);
  await button('Exact-instellingen').click();await field('exact_journal').fill('TEST');await save();assert.ok((await page.locator('#content').innerText()).includes('Wacht op bevestiging accountant'));
  await page.setViewportSize({width:390,height:844});await nav('Servicepakketten');assert.equal(await page.locator('#content tbody tr').count(),5);
  assert.deepEqual(errors,[]);
