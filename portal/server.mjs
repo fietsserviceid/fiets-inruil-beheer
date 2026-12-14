@@ -6,6 +6,7 @@ import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypt
 import { readFileSync,existsSync,statSync } from 'node:fs';
 import {decodeBase32,matchCounter,recoveryHash} from './mfa.mjs';
 import {installBilling,billingService} from './billing.mjs';
+import {invoicePrint} from './invoice-print.mjs';
 const env=process.env, dev=env.DEV_HTTP==='1';
 const origin=env.PORTAL_ORIGIN||'http://localhost:8787';
 const calculatorOrigin=env.CALCULATOR_ORIGIN||'https://fietsinruil.fietsserviceid.nl';
@@ -199,6 +200,8 @@ if(env.IMPORT_BRANDS==='1'&&!one('SELECT id FROM brands LIMIT 1')){
   tx(()=>{for(const b of seed)run('INSERT OR IGNORE INTO brands VALUES(?,?,?,?,?,?)',uid(),...brand(b));record('brand-import','Bestaande calculatorfactoren; geen nieuwe marktvalidatie')});
 }
 const html=readFileSync(new URL('./index.html',import.meta.url));
+const invoiceLogoURL=new URL('../docs/logo.png',import.meta.url);
+const invoiceLogo=existsSync(invoiceLogoURL)?'data:image/png;base64,'+readFileSync(invoiceLogoURL).toString('base64'):'';
 const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname, method=req.method, ip=req.socket.remoteAddress||'unknown';
  const cors=req.headers.origin===calculatorOrigin?{'Access-Control-Allow-Origin':calculatorOrigin,'Vary':'Origin'}:{};
@@ -228,6 +231,12 @@ const server=http.createServer(async(req,res)=>{
   return reply(res,200,{csrf:login.csrf},{'Set-Cookie':cookies(login.raw,28800)})
  }
  const sess=session(req);if(!sess)return reply(res,401,{error:'Aanmelden vereist'});
+ if(method==='GET'&&/^\/api\/billing\/print\/[a-f0-9]{32}$/.test(path)){
+  const snapshot=billing.reviewSnapshot(path.split('/').at(-1));
+  if(!snapshot)return reply(res,404,{error:'Gecontroleerd concept niet gevonden'});
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
+  return res.end(invoicePrint(snapshot,invoiceLogo));
+ }
  if(method==='GET'&&path==='/api/state')return reply(res,200,{csrf:sess.csrf,...state()});
  if(method==='POST'&&req.headers['x-csrf-token']!==sess.csrf)return reply(res,403,{error:'Ongeldige sessie'});
  if(method==='POST'&&path==='/api/logout'){run('DELETE FROM sessions WHERE id=?',sess.id);return reply(res,200,{ok:true},{'Set-Cookie':cookies('',0)})}
