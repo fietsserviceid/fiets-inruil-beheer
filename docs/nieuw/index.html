@@ -89,7 +89,7 @@ let impactSelection=null;
 function openImpact(b){impactSelection={type:b.type,name:b.name,factor:b.factor,risk:b.risk};open('impact')}
 function renderImpact(){
  const card=section('Prijsimpactanalyse','Vergelijk uitsluitend de merkfactor en risicofactor. Gebruik dezelfde fietsgegevens, rekeninstellingen en kosten voor beide uitkomsten.');
- card.append(E('p','Rekenlogica: productieversie 11.1.1, inclusief margebtw en afronding naar beneden op € 25. Uitgangspunt zijn de geladen rekeninstellingen, niet de lokale rekenconcepten. Vernieuw data.json in Fietsmerken en Rekentabellen na publicaties.','muted'));
+ card.append(E('p','Rekenlogica: gezamenlijke release 11.2.0 (ongewijzigd ten opzichte van 11.1.1), inclusief margebtw en afronding naar beneden op € 25. Uitgangspunt zijn de geladen rekeninstellingen, niet de lokale rekenconcepten. Vernieuw data.json in Fietsmerken en Rekentabellen na publicaties.','muted'));
  const fields=E('div',null,'grid'),controls={};
  function choose(key,label,options,value){const input=E('select');for(const opt of options){const o=E('option',opt.label??opt.value??opt);o.value=opt.value??opt;input.append(o)}input.value=value;const l=E('label',label);l.append(input);fields.append(l);controls[key]=input;return input}
  function num(key,label,value,min=0,max=1000000,step='.01'){const input=E('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=value;const l=E('label',label);l.append(input);fields.append(l);controls[key]=input;return input}
@@ -278,7 +278,7 @@ function renderSettings(){
  for(const [g,title] of [['condition','Conditiefactoren'],['battery','Accuaftrek (€)'],['dealer_defaults','Standaard dealerkosten']]){
  const h=E('h3',title);h.style.marginTop='22px';card.append(h,table(['Instelling','Huidig','Concept'],settingsGroups[g].map(k=>[settingLabels[k]??k,settingsBase[g][k],numberField(g,k)])));
  }
- card.append(E('p','Dealers behouden de mogelijkheid de kosten per taxatie aan te passen. De automatische margebtw (21/121 over verkoopprijs minus inruilprijs) is voorbereid in een calculator-update. De handmatige btw-reservering blijft alleen een alternatief voor andere btw-situaties; de automatische berekening wordt per taxatie geschat, niet als aangifte.','muted'));return card
+ card.append(E('p','Dealers behouden de mogelijkheid de kosten per taxatie aan te passen. De automatische margebtw (21/121 over de positieve marge bij daarvoor geschikte fietsen) is opgenomen in de calculator. De handmatige btw-reservering blijft alleen een alternatief voor andere btw-situaties; de automatische berekening wordt per taxatie geschat, niet als aangifte.','muted'));return card
 }
 function legacy(section){location.href='../index.html?onderdeel='+encodeURIComponent(section)}
 function table(headers,rows){const wrap=E('div',null,'tablewrap'),t=E('table'),head=E('thead'),hr=E('tr');headers.forEach(h=>hr.append(E('th',h)));head.append(hr);t.append(head);const body=E('tbody');for(const row of rows){const tr=E('tr');for(const cell of row){const td=E('td');if(cell instanceof Node)td.append(cell);else td.textContent=cell??'—';tr.append(td)}body.append(tr)}if(!rows.length){const tr=E('tr'),td=E('td','Geen resultaten','muted');td.colSpan=headers.length;tr.append(td);body.append(tr)}t.append(body);wrap.append(t);return wrap}
