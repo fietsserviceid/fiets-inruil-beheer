@@ -1,0 +1,76 @@
+// Fiets Service ID — central administration, Node 22.13+.
+// Run behind HTTPS. No real credentials or dealer records belong in this repository.
+import http from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+const env=process.env, dev=env.DEV_HTTP==='1';
+const origin=env.PORTAL_ORIGIN||'http://localhost:8787';
+const calculatorOrigin=env.CALCULATOR_ORIGIN||'https://fietsinruil.fietsserviceid.nl';
+if(!dev && !origin.startsWith('https://'))throw Error('PORTAL_ORIGIN must use HTTPS');
+const pepper=env.LICENSE_PEPPER, passwordHash=env.ADMIN_PASSWORD_HASH;
+if(!pepper||pepper.length<32||!passwordHash||!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(passwordHash))throw Error('Set LICENSE_PEPPER and ADMIN_PASSWORD_HASH; see README.');
+const db=new DatabaseSync(env.DB_PATH||'portal.sqlite');
+db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS dealers(id TEXT PRIMARY KEY,name TEXT NOT NULL,city TEXT NOT NULL,active INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS licenses(id TEXT PRIMARY KEY,digest TEXT UNIQUE NOT NULL,dealer_id TEXT REFERENCES dealers(id),expires TEXT NOT NULL,active INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,license_id TEXT REFERENCES licenses(id),digest TEXT NOT NULL,last_seen TEXT NOT NULL,UNIQUE(license_id,digest));
+CREATE TABLE IF NOT EXISTS brands(id TEXT PRIMARY KEY,type TEXT NOT NULL,name TEXT NOT NULL,factor REAL NOT NULL,risk REAL NOT NULL,source TEXT NOT NULL,UNIQUE(type,name COLLATE NOCASE));
+CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,type TEXT NOT NULL,name TEXT NOT NULL,factor REAL NOT NULL,risk REAL NOT NULL,source TEXT NOT NULL,status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,published INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expires INTEGER NOT NULL);`);
+const q=(sql,...args)=>db.prepare(sql).all(...args), one=(sql,...args)=>db.prepare(sql).get(...args), run=(sql,...args)=>db.prepare(sql).run(...args);
+const uid=()=>randomBytes(16).toString('hex'), digest=(v)=>createHmac('sha256',pepper).update(v).digest('hex');
+const now=()=>new Date().toISOString(), today=()=>now().slice(0,10);
+const types=['Ebike','Stadsfiets','Hybride','Racefiets','Kinderfiets','Gravelfiets','ATB','Bakfiets','Speedpedelec'];
+function str(v,max=160){if(typeof v!=='string'||!v.trim()||v.trim().length>max)throw Error('Ongeldige invoer');return v.trim()}
+function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw Error('Ongeldige datum');return v}
+function factor(v){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1.5)throw Error('Factor moet tussen 0 en 1,5 liggen');return v}
+function risk(v){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1)throw Error('Risicofactor moet tussen 0 en 1 liggen');return v}
+function brand(b){if(!types.includes(b.type))throw Error('Ongeldig fietstype');return [b.type,str(b.name),factor(b.factor),risk(b.risk),str(b.source,1000)]}
+function record(action,detail){run('INSERT INTO audit(at,action,detail) VALUES(?,?,?)',now(),action,detail)}
+function tx(fn){db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}
+function session(req){const raw=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('portal_session='))?.slice(15);return raw&&/^[a-f0-9]{64}$/.test(raw)?one('SELECT * FROM sessions WHERE id=? AND expires>?',digest('session:'+raw),Date.now()):null}
+const cookies=(v,max)=>'portal_session='+v+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+max+(dev?'':'; Secure');
+function reply(res,status,data,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(data))}
+async function body(req){if(!(req.headers['content-type']||'').startsWith('application/json'))throw Error('JSON vereist');let text='';for await(const chunk of req){text+=chunk;if(Buffer.byteLength(text)>65536)throw Error('Verzoek te groot')}const b=JSON.parse(text);if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Ongeldig verzoek');return b}
+const failures=new Map();
+function limit(key,max,windowMs){const t=Date.now();let x=failures.get(key);if(!x||x.until<t)x={count:0,until:t+windowMs};x.count++;failures.set(key,x);return x.count<=max}
+setInterval(()=>{for(const [k,v] of failures)if(v.until<Date.now())failures.delete(k);run('DELETE FROM sessions WHERE expires<?',Date.now())},60000).unref();
+function state(){return {dealers:q('SELECT * FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
+function action(b){return tx(()=>{
+ let result={ok:true}; const a=b.action,id=b.id;
+ switch(a){
+ case 'dealer-save':{const name=str(b.name),city=typeof b.city==='string'?b.city.trim().slice(0,160):'';const key=id?str(id):uid();run('INSERT INTO dealers VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,active=excluded.active',key,name,city,b.active===false?0:1);record(a,key);break}
+ case 'license-create':{const dealer=one('SELECT id FROM dealers WHERE id=? AND active=1',str(b.dealer_id));if(!dealer)throw Error('Kies een actieve dealer');const exp=date(b.expires);if(exp<today())throw Error('Vervaldatum ligt in het verleden');const code='FSI-'+randomBytes(18).toString('hex').toUpperCase(),key=uid();run('INSERT INTO licenses VALUES(?,?,?,?,1)',key,digest('code:'+code),dealer.id,exp);record(a,key);result={ok:true,code};break}
+ case 'license-save':{if(!one('SELECT id FROM licenses WHERE id=?',str(id)))throw Error('Licentie onbekend');run('UPDATE licenses SET expires=?,active=? WHERE id=?',date(b.expires),b.active===false?0:1,id);record(a,id);break}
+ case 'device-revoke':{if(!one('SELECT id FROM devices WHERE id=?',str(id)))throw Error('Apparaat onbekend');run('DELETE FROM devices WHERE id=?',id);record(a,id);break}
+ case 'brand-save':{const v=brand(b),key=id?str(id):uid();run('INSERT INTO brands VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET type=excluded.type,name=excluded.name,factor=excluded.factor,risk=excluded.risk,source=excluded.source',key,...v);record(a,key);break}
+ case 'proposal-create':{const v=brand(b),key=uid();run('INSERT INTO proposals VALUES(?,?,?,?,?,?,?)',key,...v,'open');record(a,key);break}
+ case 'proposal-approve':{const p=one("SELECT * FROM proposals WHERE id=? AND status='open'",str(id));if(!p)throw Error('Voorstel niet beschikbaar');run('INSERT INTO brands VALUES(?,?,?,?,?,?) ON CONFLICT(type,name) DO UPDATE SET factor=excluded.factor,risk=excluded.risk,source=excluded.source',uid(),p.type,p.name,p.factor,p.risk,p.source);run("UPDATE proposals SET status='goedgekeurd' WHERE id=?",id);record(a,id);break}
+ case 'proposal-reject':{run("UPDATE proposals SET status='afgewezen' WHERE id=? AND status='open'",str(id));record(a,id);break}
+ case 'notice-save':{const key=id?str(id):uid();const existing=one('SELECT published FROM notices WHERE id=?',key);if(existing?.published)throw Error('Maak voor een nieuwe publicatie een nieuw bericht');run('INSERT INTO notices VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,body=excluded.body,published=excluded.published',key,str(b.title),str(b.body,4000),b.published===true?1:0);record(a,key);break}
+ default:throw Error('Onbekende actie');
+ }return result;
+})}
+function checkLicense(b){return tx(()=>{const code=str(b.code,200),device=str(b.device,200);const l=one('SELECT l.id,l.active,l.expires,d.name,d.active AS dealer_active FROM licenses l JOIN dealers d ON d.id=l.dealer_id WHERE l.digest=?',digest('code:'+code));if(!l||!l.active||!l.dealer_active||l.expires<today())return {valid:false,reason:'Ongeldig, geblokkeerd of verlopen'};const dd=digest('device:'+l.id+':'+device),existing=one('SELECT id FROM devices WHERE license_id=? AND digest=?',l.id,dd);if(!existing&&one('SELECT count(*) AS n FROM devices WHERE license_id=?',l.id).n>=10)return {valid:false,reason:'Maximum 10 registraties bereikt'};if(existing)run('UPDATE devices SET last_seen=? WHERE id=?',now(),existing.id);else run('INSERT INTO devices VALUES(?,?,?,?)',uid(),l.id,dd,now());return {valid:true,expires:l.expires,dealer:l.name}})}
+const html=readFileSync(new URL('./index.html',import.meta.url));
+const server=http.createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://localhost').pathname, method=req.method, ip=req.socket.remoteAddress||'unknown';
+ const cors=req.headers.origin===calculatorOrigin?{'Access-Control-Allow-Origin':calculatorOrigin,'Vary':'Origin'}:{};
+ try{
+ if(path==='/api/license/check'&&method==='OPTIONS'){if(!cors['Access-Control-Allow-Origin'])return reply(res,403,{error:'Origin'});res.writeHead(204,{...cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type'});return res.end()}
+ if(path==='/api/license/check'&&method==='POST'){if(req.headers.origin&&req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});if(!limit('license:'+ip,120,60000))return reply(res,429,{error:'Te veel verzoeken'},cors);return reply(res,200,checkLicense(await body(req)),cors)}
+ if(method==='GET'&&path==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(html)}
+ if(method==='POST'&&req.headers.origin!==origin)return reply(res,403,{error:'Origin geweigerd'});
+ if(path==='/api/login'&&method==='POST'){if(!limit('login:'+ip,8,900000))return reply(res,429,{error:'Probeer later opnieuw'});const b=await body(req),[salt,hash]=passwordHash.split(':');const actual=scryptSync(typeof b.password==='string'?b.password.slice(0,1024):'',Buffer.from(salt,'hex'),64);if(!timingSafeEqual(actual,Buffer.from(hash,'hex')))return reply(res,401,{error:'Ongeldige aanmelding'});const raw=randomBytes(32).toString('hex'),csrf=uid();run('INSERT INTO sessions VALUES(?,?,?)',digest('session:'+raw),csrf,Date.now()+28800000);failures.delete('login:'+ip);return reply(res,200,{csrf},{'Set-Cookie':cookies(raw,28800)})}
+ const sess=session(req);if(!sess)return reply(res,401,{error:'Aanmelden vereist'});
+ if(method==='GET'&&path==='/api/state')return reply(res,200,{csrf:sess.csrf,...state()});
+ if(method==='POST'&&req.headers['x-csrf-token']!==sess.csrf)return reply(res,403,{error:'Ongeldige sessie'});
+ if(method==='POST'&&path==='/api/logout'){run('DELETE FROM sessions WHERE id=?',sess.id);return reply(res,200,{ok:true},{'Set-Cookie':cookies('',0)})}
+ if(method==='POST'&&path==='/api/action')return reply(res,200,action(await body(req)));
+ return reply(res,404,{error:'Niet gevonden'});
+ }catch(e){const known=/Ongeldig|Ongeldige|Kies |Maximum|onbekend|verleden|Voorstel|Maak voor|Onbekende|JSON vereist|Verzoek te groot/.test(e.message);return reply(res,known?400:500,{error:known?e.message:'Verzoek kon niet worden verwerkt'},cors)}
+});
+server.listen(Number(env.PORT||8787),env.HOST||'127.0.0.1',()=>console.log('Fiets Service ID beheer luistert op '+origin));
