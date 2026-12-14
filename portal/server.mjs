@@ -4,12 +4,16 @@ import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import {decodeBase32,matchCounter,recoveryHash} from './mfa.mjs';
 const env=process.env, dev=env.DEV_HTTP==='1';
 const origin=env.PORTAL_ORIGIN||'http://localhost:8787';
 const calculatorOrigin=env.CALCULATOR_ORIGIN||'https://fietsinruil.fietsserviceid.nl';
 if(!dev && !origin.startsWith('https://'))throw Error('PORTAL_ORIGIN must use HTTPS');
 const pepper=env.LICENSE_PEPPER, passwordHash=env.ADMIN_PASSWORD_HASH;
 if(!pepper||pepper.length<32||!passwordHash||!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(passwordHash))throw Error('Set LICENSE_PEPPER and ADMIN_PASSWORD_HASH; see README.');
+const totpSecret=env.ADMIN_TOTP_SECRET,recoveryPepper=env.MFA_RECOVERY_PEPPER,recoveryHashes=(env.MFA_RECOVERY_HASHES||'').split(',');
+decodeBase32(totpSecret);
+if(!recoveryPepper||recoveryPepper.length<32||recoveryHashes.length!==10||new Set(recoveryHashes).size!==10||recoveryHashes.some(h=>!/^[a-f0-9]{64}$/.test(h)))throw Error('Configureer MFA en herstelcodes vóór het starten');
 const db=new DatabaseSync(env.DB_PATH||'portal.sqlite');
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS dealers(id TEXT PRIMARY KEY,name TEXT NOT NULL,city TEXT NOT NULL,active INTEGER NOT NULL);
@@ -19,7 +23,9 @@ CREATE TABLE IF NOT EXISTS brands(id TEXT PRIMARY KEY,type TEXT NOT NULL,name TE
 CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,type TEXT NOT NULL,name TEXT NOT NULL,factor REAL NOT NULL,risk REAL NOT NULL,source TEXT NOT NULL,status TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,published INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expires INTEGER NOT NULL);`);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mfa_state(id INTEGER PRIMARY KEY CHECK(id=1),config TEXT NOT NULL,last_counter INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mfa_recovery(digest TEXT PRIMARY KEY,used INTEGER NOT NULL);`);
 const q=(sql,...args)=>db.prepare(sql).all(...args), one=(sql,...args)=>db.prepare(sql).get(...args), run=(sql,...args)=>db.prepare(sql).run(...args);
 const uid=()=>randomBytes(16).toString('hex'), digest=(v)=>createHmac('sha256',pepper).update(v).digest('hex');
 const now=()=>new Date().toISOString(), today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
@@ -31,6 +37,25 @@ function risk(v){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1)throw Err
 function brand(b){if(!types.includes(b.type))throw Error('Ongeldig fietstype');return [b.type,str(b.name),factor(b.factor),risk(b.risk),str(b.source,1000)]}
 function record(action,detail){run('INSERT INTO audit(at,action,detail) VALUES(?,?,?)',now(),action,detail)}
 function tx(fn){db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}
+const mfaConfig=digest('mfa-config:'+totpSecret+':'+recoveryHashes.join(','));
+tx(()=>{
+ const saved=one('SELECT config FROM mfa_state WHERE id=1');
+ if(!saved||saved.config!==mfaConfig){
+  run('DELETE FROM sessions');run('DELETE FROM mfa_recovery');
+  for(const hash of recoveryHashes)run('INSERT INTO mfa_recovery VALUES(?,0)',hash);
+  run('INSERT INTO mfa_state VALUES(1,?,-1) ON CONFLICT(id) DO UPDATE SET config=excluded.config,last_counter=-1',mfaConfig);
+  record('mfa-configured','Nieuwe MFA-configuratie; sessies ingetrokken');
+ }
+});
+function verifySecondFactor(b){
+ if(b.method==='recovery'){
+  if(typeof b.code!=='string'||!/^[A-Fa-f0-9]{32}$/.test(b.code.trim()))return false;
+  return run('UPDATE mfa_recovery SET used=1 WHERE digest=? AND used=0',recoveryHash(recoveryPepper,b.code.trim().toUpperCase())).changes===1;
+ }
+ if(b.method!=='totp')return false;
+ const counter=matchCounter(totpSecret,b.code);
+ return counter!==null&&run('UPDATE mfa_state SET last_counter=? WHERE id=1 AND last_counter<?',counter,counter).changes===1;
+}
 function session(req){const raw=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('portal_session='))?.slice(15);return raw&&/^[a-f0-9]{64}$/.test(raw)?one('SELECT * FROM sessions WHERE id=? AND expires>?',digest('session:'+raw),Date.now()):null}
 const cookies=(v,max)=>'portal_session='+v+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+max+(dev?'':'; Secure');
 function reply(res,status,data,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(data))}
@@ -66,9 +91,18 @@ const server=http.createServer(async(req,res)=>{
  try{
  if(path==='/api/license/check'&&method==='OPTIONS'){if(!cors['Access-Control-Allow-Origin'])return reply(res,403,{error:'Origin'});res.writeHead(204,{...cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type'});return res.end()}
  if(path==='/api/license/check'&&method==='POST'){if(req.headers.origin&&req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});if(!limit('license:'+ip,120,60000))return reply(res,429,{error:'Te veel verzoeken'},cors);return reply(res,200,checkLicense(await body(req)),cors)}
- if(method==='GET'&&path==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(html)}
+ if(method==='GET'&&path==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer',...(!dev?{'Strict-Transport-Security':'max-age=31536000'}:{}),'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(html)}
  if(method==='POST'&&req.headers.origin!==origin)return reply(res,403,{error:'Origin geweigerd'});
- if(path==='/api/login'&&method==='POST'){if(!limit('login:'+ip,8,900000))return reply(res,429,{error:'Probeer later opnieuw'});const b=await body(req),[salt,hash]=passwordHash.split(':');const actual=scryptSync(typeof b.password==='string'?b.password.slice(0,1024):'',Buffer.from(salt,'hex'),64);if(!timingSafeEqual(actual,Buffer.from(hash,'hex')))return reply(res,401,{error:'Ongeldige aanmelding'});const raw=randomBytes(32).toString('hex'),csrf=uid();run('INSERT INTO sessions VALUES(?,?,?)',digest('session:'+raw),csrf,Date.now()+28800000);failures.delete('login:'+ip);return reply(res,200,{csrf},{'Set-Cookie':cookies(raw,28800)})}
+ if(path==='/api/login'&&method==='POST'){
+  if(!limit('login:'+ip,8,900000)||!limit('admin-login-global',20,900000))return reply(res,429,{error:'Probeer later opnieuw'});
+  const b=await body(req),[salt,hash]=passwordHash.split(':');
+  const actual=scryptSync(typeof b.password==='string'?b.password.slice(0,1024):'',Buffer.from(salt,'hex'),64);
+  if(!timingSafeEqual(actual,Buffer.from(hash,'hex')))return reply(res,401,{error:'Ongeldige aanmelding'});
+  const login=tx(()=>{if(!verifySecondFactor(b))return null;const raw=randomBytes(32).toString('hex'),csrf=uid();run('INSERT INTO sessions VALUES(?,?,?)',digest('session:'+raw),csrf,Date.now()+28800000);record('admin-login',b.method==='recovery'?'Herstelcode gebruikt':'TOTP bevestigd');return {raw,csrf}});
+  if(!login)return reply(res,401,{error:'Ongeldige aanmelding'});
+  failures.delete('login:'+ip);failures.delete('admin-login-global');
+  return reply(res,200,{csrf:login.csrf},{'Set-Cookie':cookies(login.raw,28800)})
+ }
  const sess=session(req);if(!sess)return reply(res,401,{error:'Aanmelden vereist'});
  if(method==='GET'&&path==='/api/state')return reply(res,200,{csrf:sess.csrf,...state()});
  if(method==='POST'&&req.headers['x-csrf-token']!==sess.csrf)return reply(res,403,{error:'Ongeldige sessie'});
