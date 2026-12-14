@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expir
 CREATE TABLE IF NOT EXISTS mfa_state(id INTEGER PRIMARY KEY CHECK(id=1),config TEXT NOT NULL,last_counter INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mfa_recovery(digest TEXT PRIMARY KEY,used INTEGER NOT NULL);`);
 // Add metadata columns without discarding existing prototype records.
-for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['licenses','issued_at','TEXT']]){
+for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['dealers','email',"TEXT NOT NULL DEFAULT ''"],['licenses','issued_at','TEXT']]){
  if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
 }
 const q=(sql,...args)=>db.prepare(sql).all(...args), one=(sql,...args)=>db.prepare(sql).get(...args), run=(sql,...args)=>db.prepare(sql).run(...args);
@@ -37,6 +37,12 @@ const uid=()=>randomBytes(16).toString('hex'), digest=(v)=>createHmac('sha256',p
 const now=()=>new Date().toISOString(), today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
 const types=['Ebike','Stadsfiets','Hybride','Racefiets','Kinderfiets','Gravelfiets','ATB','Bakfiets','Speedpedelec'];
 function str(v,max=160){if(typeof v!=='string'||!v.trim()||v.trim().length>max)throw Error('Ongeldige invoer');return v.trim()}
+function dealerEmail(v,required=false){
+ if(v===undefined||v===null||v===''){if(required)throw Error('Ongeldig e-mailadres');return ''}
+ if(typeof v!=='string')throw Error('Ongeldig e-mailadres');
+ const email=v.trim();if(email.length>254||!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(email))throw Error('Ongeldig e-mailadres');
+ return email;
+}
 function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw Error('Ongeldige datum');return v}
 function factor(v){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1.5)throw Error('Factor moet tussen 0 en 1,5 liggen');return v}
 function risk(v){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1)throw Error('Risicofactor moet tussen 0 en 1 liggen');return v}
@@ -70,11 +76,32 @@ const failures=new Map();
 function limit(key,max,windowMs){const t=Date.now();let x=failures.get(key);if(!x||x.until<t)x={count:0,until:t+windowMs};x.count++;failures.set(key,x);return x.count<=max}
 setInterval(()=>{for(const [k,v] of failures)if(v.until<Date.now())failures.delete(k);run('DELETE FROM sessions WHERE expires<?',Date.now())},60000).unref();
 function state(){return {dealers:q('SELECT * FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
+function issueLicense(dealer,expires){
+ if(!dealer?.active)throw Error('Kies een actieve dealer');
+ const exp=date(expires);if(exp<today())throw Error('Vervaldatum ligt in het verleden');
+ const code='FSI-'+randomBytes(18).toString('hex').toUpperCase(),key=uid();
+ run('INSERT INTO licenses(id,digest,dealer_id,expires,active,issued_at) VALUES(?,?,?,?,1,?)',key,digest('code:'+code),dealer.id,exp,today());
+ record('license-create',key);
+ // Return the plaintext code only for this issuance response. Never persist it in logs or SQLite.
+ return {ok:true,code,issued:{dealer_name:dealer.name,email:dealer.email||'',expires:exp}};
+}
 function action(b){return tx(()=>{
  let result={ok:true}; const a=b.action,id=b.id;
  switch(a){
- case 'dealer-save':{const name=str(b.name),city=typeof b.city==='string'?b.city.trim().slice(0,160):'';const key=id?str(id):uid();run('INSERT INTO dealers(id,name,city,active) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,active=excluded.active',key,name,city,b.active===false?0:1);record(a,key);break}
- case 'license-create':{const dealer=one('SELECT id FROM dealers WHERE id=? AND active=1',str(b.dealer_id));if(!dealer)throw Error('Kies een actieve dealer');const exp=date(b.expires);if(exp<today())throw Error('Vervaldatum ligt in het verleden');const code='FSI-'+randomBytes(18).toString('hex').toUpperCase(),key=uid();run('INSERT INTO licenses(id,digest,dealer_id,expires,active) VALUES(?,?,?,?,1)',key,digest('code:'+code),dealer.id,exp);record(a,key);result={ok:true,code};break}
+ case 'dealer-save':{
+  const name=str(b.name),city=typeof b.city==='string'?b.city.trim().slice(0,160):'',key=id?str(id):uid();
+  const old=id?one('SELECT email FROM dealers WHERE id=?',key):null;
+  const email=Object.hasOwn(b,'email')?dealerEmail(b.email):old?.email||'';
+  run('INSERT INTO dealers(id,name,city,active,email) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,active=excluded.active,email=excluded.email',key,name,city,b.active===false?0:1,email);record(a,key);break
+ }
+ case 'dealer-create-with-license':{
+  if(id)throw Error('Ongeldige actie voor bestaande dealer');
+  const name=str(b.name),city=typeof b.city==='string'?b.city.trim().slice(0,160):'',email=dealerEmail(b.email,true),key=uid();
+  if(!date(b.expires)||b.expires<today())throw Error('Vervaldatum ligt in het verleden');
+  run('INSERT INTO dealers(id,name,city,active,email) VALUES(?,?,?,1,?)',key,name,city,email);record('dealer-save',key);
+  result=issueLicense({id:key,name,email,active:1},b.expires);break
+ }
+ case 'license-create':{const dealer=one('SELECT id,name,email,active FROM dealers WHERE id=? AND active=1',str(b.dealer_id));result=issueLicense(dealer,b.expires);break}
  case 'license-save':{if(!one('SELECT id FROM licenses WHERE id=?',str(id)))throw Error('Licentie onbekend');run('UPDATE licenses SET expires=?,active=? WHERE id=?',date(b.expires),b.active===false?0:1,id);record(a,id);break}
  case 'device-revoke':{if(!one('SELECT id FROM devices WHERE id=?',str(id)))throw Error('Apparaat onbekend');run('DELETE FROM devices WHERE id=?',id);record(a,id);break}
  case 'brand-save':{const v=brand(b),key=id?str(id):uid();run('INSERT INTO brands VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET type=excluded.type,name=excluded.name,factor=excluded.factor,risk=excluded.risk,source=excluded.source',key,...v);record(a,key);break}
