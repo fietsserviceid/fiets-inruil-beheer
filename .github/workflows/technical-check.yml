@@ -1,0 +1,28 @@
+name: Technische controle
+on:
+  schedule:
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/technical-check.mjs'
+      - '.github/workflows/technical-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: technical-check
+  cancel-in-progress: false
+jobs:
+  public-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Controleer openbare productieomgeving
+        run: node scripts/technical-check.mjs
