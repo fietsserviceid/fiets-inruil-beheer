@@ -19,6 +19,7 @@ if(!dev&&(!env.DB_PATH||!env.DB_PATH.startsWith('/')||(existsSync(env.DB_PATH)&&
 const db=new DatabaseSync(env.DB_PATH||'portal.sqlite');
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS dealers(id TEXT PRIMARY KEY,name TEXT NOT NULL,city TEXT NOT NULL,active INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS dealer_requests(id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved')), payload TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS licenses(id TEXT PRIMARY KEY,digest TEXT UNIQUE NOT NULL,dealer_id TEXT REFERENCES dealers(id),expires TEXT NOT NULL,active INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,license_id TEXT REFERENCES licenses(id),digest TEXT NOT NULL,last_seen TEXT NOT NULL,UNIQUE(license_id,digest));
 CREATE TABLE IF NOT EXISTS brands(id TEXT PRIMARY KEY,type TEXT NOT NULL,name TEXT NOT NULL,factor REAL NOT NULL,risk REAL NOT NULL,source TEXT NOT NULL,UNIQUE(type,name COLLATE NOCASE));
@@ -29,7 +30,7 @@ CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expir
 CREATE TABLE IF NOT EXISTS mfa_state(id INTEGER PRIMARY KEY CHECK(id=1),config TEXT NOT NULL,last_counter INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mfa_recovery(digest TEXT PRIMARY KEY,used INTEGER NOT NULL);`);
 // Add metadata columns without discarding existing prototype records.
-for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['dealers','email',"TEXT NOT NULL DEFAULT ''"],['licenses','issued_at','TEXT']]){
+for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['dealers','email',"TEXT NOT NULL DEFAULT ''"],['dealers','contact',"TEXT NOT NULL DEFAULT ''"],['dealers','phone',"TEXT NOT NULL DEFAULT ''"],['dealers','address',"TEXT NOT NULL DEFAULT ''"],['dealers','postcode',"TEXT NOT NULL DEFAULT ''"],['dealers','kvk',"TEXT NOT NULL DEFAULT ''"],['dealers','vat',"TEXT NOT NULL DEFAULT ''"],['licenses','issued_at','TEXT']]){
  if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
 }
 const q=(sql,...args)=>db.prepare(sql).all(...args), one=(sql,...args)=>db.prepare(sql).get(...args), run=(sql,...args)=>db.prepare(sql).run(...args);
@@ -42,6 +43,29 @@ function dealerEmail(v,required=false){
  if(typeof v!=='string')throw Error('Ongeldig e-mailadres');
  const email=v.trim();if(email.length>254||!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(email))throw Error('Ongeldig e-mailadres');
  return email;
+}
+function requestField(v,max,required=false){
+ if(v===undefined||v===null)v='';
+ if(typeof v!=='string'||v.length>max||/[\x00-\x1f\x7f]/.test(v)||required&&!v.trim())throw Error('Ongeldige aanvraaggegevens');
+ return v.trim();
+}
+function requestPayload(b){
+ if(!b||typeof b!=='object'||Array.isArray(b))throw Error('Ongeldige aanvraag');
+ return {name:requestField(b.name,160,true),contact:requestField(b.contact,160,true),email:dealerEmail(requestField(b.email,254,true),true),phone:requestField(b.phone,40),address:requestField(b.address,200),postcode:requestField(b.postcode,20),city:requestField(b.city,160,true),kvk:requestField(b.kvk,30),vat:requestField(b.vat,40)};
+}
+function submitDealerRequest(b){
+ if(b.website)throw Error('Ongeldige aanvraag');
+ const p=requestPayload(b);
+ const fingerprint=digest('dealer-request:'+JSON.stringify(p).toLowerCase());
+ return tx(()=>{
+  const existing=one("SELECT id,status FROM dealer_requests WHERE fingerprint=?",fingerprint);
+  if(existing)return {ok:true,reference:existing.id};
+  if(one("SELECT COUNT(*) AS n FROM dealer_requests WHERE status='pending'").n>=500)throw Error('Maximum openstaande aanvragen bereikt');
+  const id='AAN-'+randomBytes(8).toString('hex').toUpperCase();
+  run('INSERT INTO dealer_requests(id,fingerprint,created_at,status,payload) VALUES(?,?,?,?,?)',id,fingerprint,now(),'pending',JSON.stringify(p));
+  record('dealer-request-created',id);
+  return {ok:true,reference:id};
+ });
 }
 function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw Error('Ongeldige datum');return v}
 function factor(v){if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1.5)throw Error('Factor moet tussen 0 en 1,5 liggen');return v}
@@ -75,7 +99,7 @@ async function body(req){if(!(req.headers['content-type']||'').startsWith('appli
 const failures=new Map();
 function limit(key,max,windowMs){const t=Date.now();let x=failures.get(key);if(!x||x.until<t)x={count:0,until:t+windowMs};x.count++;failures.set(key,x);return x.count<=max}
 setInterval(()=>{for(const [k,v] of failures)if(v.until<Date.now())failures.delete(k);run('DELETE FROM sessions WHERE expires<?',Date.now())},60000).unref();
-function state(){return {dealers:q('SELECT * FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
+function state(){return {requests:q("SELECT id,created_at,payload FROM dealer_requests WHERE status='pending' ORDER BY created_at DESC").map(r=>({id:r.id,created_at:r.created_at,...JSON.parse(r.payload)})),dealers:q('SELECT * FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
 function issueLicense(dealer,expires){
  if(!dealer?.active)throw Error('Kies een actieve dealer');
  const exp=date(expires);if(exp<today())throw Error('Vervaldatum ligt in het verleden');
@@ -88,11 +112,28 @@ function issueLicense(dealer,expires){
 function action(b){return tx(()=>{
  let result={ok:true}; const a=b.action,id=b.id;
  switch(a){
+ case 'dealer-request-reject':{
+  const requestId=str(b.id);if(!one("SELECT id FROM dealer_requests WHERE id=? AND status='pending'",requestId))throw Error('Aanvraag onbekend');
+  run('DELETE FROM dealer_requests WHERE id=?',requestId);record(a,requestId);break
+ }
+ case 'dealer-request-approve':{
+  const requestId=str(b.id),r=one("SELECT payload FROM dealer_requests WHERE id=? AND status='pending'",requestId);
+  if(!r)throw Error('Aanvraag onbekend of al behandeld');
+  const p=requestPayload(b),key=uid();
+  if(!date(b.expires)||b.expires<today())throw Error('Vervaldatum ligt in het verleden');
+  if(one('SELECT id FROM dealers WHERE lower(email)=lower(?) AND email<>\'\'',p.email))throw Error('Deze dealer bestaat al; controleer de administratie');
+  run('INSERT INTO dealers(id,name,city,active,email,contact,phone,address,postcode,kvk,vat) VALUES(?,?,?,1,?,?,?,?,?,?,?)',key,p.name,p.city,p.email,p.contact,p.phone,p.address,p.postcode,p.kvk,p.vat);
+  record('dealer-save',key);
+  result=issueLicense({id:key,name:p.name,email:p.email,active:1},b.expires);
+  run("UPDATE dealer_requests SET status='approved',payload='{}' WHERE id=?",requestId);
+  record(a,requestId);break
+ }
  case 'dealer-save':{
   const name=str(b.name),city=typeof b.city==='string'?b.city.trim().slice(0,160):'',key=id?str(id):uid();
   const old=id?one('SELECT email FROM dealers WHERE id=?',key):null;
   const email=Object.hasOwn(b,'email')?dealerEmail(b.email):old?.email||'';
-  run('INSERT INTO dealers(id,name,city,active,email) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,active=excluded.active,email=excluded.email',key,name,city,b.active===false?0:1,email);record(a,key);break
+  run('INSERT INTO dealers(id,name,city,active,email) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,active=excluded.active,email=excluded.email',key,name,city,b.active===false?0:1,email);
+  for(const [field,max] of [['contact',160],['phone',40],['address',200],['postcode',20],['kvk',30],['vat',40]])if(Object.hasOwn(b,field))run('UPDATE dealers SET '+field+'=? WHERE id=?',requestField(b[field],max),key);record(a,key);break
  }
  case 'dealer-create-with-license':{
   if(id)throw Error('Ongeldige actie voor bestaande dealer');
@@ -122,7 +163,12 @@ const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname, method=req.method, ip=req.socket.remoteAddress||'unknown';
  const cors=req.headers.origin===calculatorOrigin?{'Access-Control-Allow-Origin':calculatorOrigin,'Vary':'Origin'}:{};
  try{
- if(path==='/api/license/check'&&method==='OPTIONS'){if(!cors['Access-Control-Allow-Origin'])return reply(res,403,{error:'Origin'});res.writeHead(204,{...cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type'});return res.end()}
+ if((path==='/api/license/check'||path==='/api/dealer/request')&&method==='OPTIONS'){if(!cors['Access-Control-Allow-Origin'])return reply(res,403,{error:'Origin'});res.writeHead(204,{...cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type'});return res.end()}
+ if(path==='/api/dealer/request'&&method==='POST'){
+  if(req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});
+  if(!limit('dealer-request:'+ip,6,3600000)||!limit('dealer-request-global',80,86400000))return reply(res,429,{error:'Te veel verzoeken'},cors);
+  return reply(res,200,submitDealerRequest(await body(req)),cors);
+ }
  if(path==='/api/license/check'&&method==='POST'){if(req.headers.origin&&req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});if(!limit('license:'+ip,120,60000))return reply(res,429,{error:'Te veel verzoeken'},cors);return reply(res,200,checkLicense(await body(req)),cors)}
  if(method==='GET'&&path==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer',...(!dev?{'Strict-Transport-Security':'max-age=31536000'}:{}),'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"});return res.end(html)}
  if(method==='POST'&&req.headers.origin!==origin)return reply(res,403,{error:'Origin geweigerd'});
