@@ -12,18 +12,40 @@ export function installBilling(db){
  CREATE TABLE IF NOT EXISTS billing_plans(id TEXT PRIMARY KEY,name TEXT NOT NULL,first_cents INTEGER NOT NULL,renewal_cents INTEGER NOT NULL,service INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS billing_periods(id TEXT PRIMARY KEY,dealer_id TEXT NOT NULL REFERENCES dealers(id),plan_id TEXT NOT NULL REFERENCES billing_plans(id),plan_name TEXT NOT NULL,start TEXT NOT NULL,end TEXT NOT NULL,year_no INTEGER NOT NULL,net_cents INTEGER NOT NULL,created_at TEXT NOT NULL,previous_id TEXT UNIQUE REFERENCES billing_periods(id),conversion_id TEXT UNIQUE REFERENCES trial_conversions(license_id),status TEXT NOT NULL CHECK(status IN ('draft','cancelled')));
  CREATE TABLE IF NOT EXISTS billing_drafts(id TEXT PRIMARY KEY,period_id TEXT NOT NULL UNIQUE REFERENCES billing_periods(id),created_at TEXT NOT NULL,net_cents INTEGER NOT NULL,vat_cents INTEGER NOT NULL,total_cents INTEGER NOT NULL,status TEXT NOT NULL CHECK(status IN ('draft','cancelled')));
+ CREATE TABLE IF NOT EXISTS billing_settings(id INTEGER PRIMARY KEY CHECK(id=1),payload TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS billing_reviews(id TEXT PRIMARY KEY,draft_id TEXT NOT NULL REFERENCES billing_drafts(id),reviewed_at TEXT NOT NULL,revoked_at TEXT,snapshot TEXT NOT NULL);
+ CREATE UNIQUE INDEX IF NOT EXISTS billing_active_review ON billing_reviews(draft_id) WHERE revoked_at IS NULL;
  CREATE TABLE IF NOT EXISTS billing_profiles(dealer_id TEXT PRIMARY KEY REFERENCES dealers(id),address TEXT NOT NULL,postcode TEXT NOT NULL,city TEXT NOT NULL,country TEXT NOT NULL,exact_ref TEXT NOT NULL);
  `);
  const ins=db.prepare('INSERT OR IGNORE INTO billing_plans VALUES(?,?,?,?,?)');
  for(const p of DEFAULT_PLANS)ins.run(p.id,p.name,p.first_cents,p.renewal_cents,p.service);
 }
+const DEFAULT_SETTINGS={seller_name:'Fiets Service ID',address:'',postcode:'',city:'',kvk:'',vat_id:'',iban:'',payment_days:14,number_prefix:'FSI',exact_division:'',exact_journal:'',exact_revenue:'',exact_vat:'',exact_confirmed:false};
 export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
  const all=(sql,...args)=>db.prepare(sql).all(...args),one=(sql,...args)=>db.prepare(sql).get(...args),run=(sql,...args)=>db.prepare(sql).run(...args);
  const id=v=>{if(typeof v!=='string'||!v.trim()||v.length>160)throw Error('Ongeldige referentie');return v};
  const field=(v,max)=>{if(typeof v!=='string'||v.length>max||/[\x00-\x1f\x7f]/.test(v))throw Error('Ongeldige factuurgegevens');return v.trim()};
  const money=v=>{invoiceAmounts(v);return v};
  const dealer=v=>{const d=one('SELECT id,active FROM dealers WHERE id=?',id(v));if(!d?.active)throw Error('Kies een actieve dealer');return d};
- function state(){return {plans:all('SELECT * FROM billing_plans ORDER BY rowid'),periods:all('SELECT * FROM billing_periods ORDER BY start DESC,created_at DESC'),drafts:all('SELECT * FROM billing_drafts ORDER BY created_at DESC'),profiles:all('SELECT * FROM billing_profiles')}}
+ const settings=()=>({...DEFAULT_SETTINGS,...JSON.parse(one('SELECT payload FROM billing_settings WHERE id=1')?.payload||'{}')});
+ function validIban(v){if(!/^NL[0-9]{2}[A-Z]{4}[0-9]{10}$/.test(v))return false;let rem=0;for(const c of v.slice(4)+v.slice(0,4)){for(const n of /[A-Z]/.test(c)?String(c.charCodeAt(0)-55):c)rem=(rem*10+Number(n))%97}return rem===1}
+ function buildSnapshot(draftId){
+  const x=one("SELECT * FROM billing_drafts WHERE id=? AND status='draft'",id(draftId));if(!x)throw Error('Onbekend concept');
+  const p=one("SELECT * FROM billing_periods WHERE id=? AND status='draft'",x.period_id);if(!p)throw Error('Onbekende periode');
+  const d=one('SELECT id,name,email,active FROM dealers WHERE id=?',p.dealer_id),profile=one('SELECT * FROM billing_profiles WHERE dealer_id=?',p.dealer_id),cfg=settings();
+  const missing=[];
+  if(!d?.active)missing.push('actieve dealer');
+  if(!d?.name?.trim())missing.push('dealernaam');
+  if(!d?.email||!/^\S+@\S+\.\S+$/.test(d.email))missing.push('e-mailadres dealer');
+  for(const [key,label] of [['address','factuuradres'],['postcode','factuurpostcode'],['city','factuurplaats']])if(!profile?.[key]?.trim())missing.push(label);
+  if(profile?.country!=='NL')missing.push('Nederlands factuuradres');
+  for(const [key,label] of [['seller_name','leveranciersnaam'],['address','leveranciersadres'],['postcode','leverancierspostcode'],['city','leveranciersplaats']])if(!cfg[key]?.trim())missing.push(label);
+  if(!/^[0-9]{8}$/.test(cfg.kvk))missing.push('KvK-nummer leverancier');
+  if(!/^NL[0-9]{9}B[0-9]{2}$/.test(cfg.vat_id))missing.push('btw-identificatienummer leverancier');
+  if(!validIban(cfg.iban))missing.push('geldige Nederlandse IBAN');
+  return {missing,snapshot:{schema:'fsi-factuurvoorbereiding-v2',status:'CONCEPT – NIET BOEKEN OF VERSTUREN',concept_id:x.id,created_at:x.created_at,seller:{name:cfg.seller_name,address:cfg.address,postcode:cfg.postcode,city:cfg.city,country:'NL',kvk:cfg.kvk,vat_id:cfg.vat_id,iban:cfg.iban},dealer:{name:d?.name||'',email:d?.email||'',address:profile?.address||'',postcode:profile?.postcode||'',city:profile?.city||'',country:profile?.country||'',exact_ref:profile?.exact_ref||''},description:p.plan_name,period:{start:p.start,end:p.end,year:p.year_no},amounts:{currency:'EUR',net_cents:x.net_cents,vat_rate:21,vat_cents:x.vat_cents,total_cents:x.total_cents},payment_days:cfg.payment_days,proposed_number_prefix:cfg.number_prefix,exact_mapping:{division:cfg.exact_division,journal:cfg.exact_journal,revenue:cfg.exact_revenue,vat:cfg.exact_vat,accountant_confirmed:cfg.exact_confirmed},exact_status:'niet gekoppeld'}};
+ }
+ function state(){return {settings:settings(),reviews:all('SELECT id,draft_id,reviewed_at,snapshot FROM billing_reviews WHERE revoked_at IS NULL').map(r=>({...r,snapshot:JSON.parse(r.snapshot)})),readiness:all("SELECT id FROM billing_drafts WHERE status='draft'").map(x=>({draft_id:x.id,missing:buildSnapshot(x.id).missing})),plans:all('SELECT * FROM billing_plans ORDER BY rowid'),periods:all('SELECT * FROM billing_periods ORDER BY start DESC,created_at DESC'),drafts:all('SELECT * FROM billing_drafts ORDER BY created_at DESC'),profiles:all('SELECT * FROM billing_profiles')}}
  function create({dealer_id,plan_id,start,previous_id=null,conversion_id=null,accepted_price=null,accepted_end=null}){
   dealer(dealer_id);const p=one('SELECT * FROM billing_plans WHERE id=?',id(plan_id));if(!p)throw Error('Onbekend servicepakket');
   start=date(start);const end=accepted_end===null?yearEnd(start):date(accepted_end);
@@ -42,6 +64,31 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
  }
  function action(b){
   switch(b.action){
+   case 'billing-settings-save':{
+    const old=settings(),cfg={...old};
+    for(const [k,max] of [['seller_name',160],['address',200],['postcode',20],['city',160],['kvk',8],['vat_id',14],['iban',18],['number_prefix',12],['exact_division',30],['exact_journal',50],['exact_revenue',50],['exact_vat',50]])if(Object.hasOwn(b,k))cfg[k]=field(b[k],max);
+    if(Object.hasOwn(b,'payment_days')){if(!Number.isInteger(b.payment_days)||b.payment_days<1||b.payment_days>90)throw Error('Ongeldige betaaltermijn');cfg.payment_days=b.payment_days}
+    if(!/^[A-Z0-9]{1,12}$/.test(cfg.number_prefix))throw Error('Ongeldige conceptnummerreeks');
+    if(cfg.kvk&&!/^[0-9]{8}$/.test(cfg.kvk)||cfg.vat_id&&!/^NL[0-9]{9}B[0-9]{2}$/.test(cfg.vat_id)||cfg.iban&&!validIban(cfg.iban))throw Error('Ongeldige leveranciersgegevens');
+    // A changed mapping requires explicit re-confirmation. No credentials or external calls.
+    const keys=['exact_division','exact_journal','exact_revenue','exact_vat'];
+    const changed=keys.some(k=>cfg[k]!==old[k]);
+    if(changed)cfg.exact_confirmed=false;
+    else if(Object.hasOwn(b,'exact_confirmed'))cfg.exact_confirmed=b.exact_confirmed===true&&keys.every(k=>cfg[k]);
+    run('INSERT INTO billing_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',JSON.stringify(cfg));record(b.action,'billing-settings');return {ok:true}
+   }
+   case 'billing-draft-review':{
+    if(b.confirmed!==true)throw Error('Ongeldige bevestiging');
+    const {snapshot,missing}=buildSnapshot(b.id);
+    if(missing.length)throw Error('Ongeldige factuurgegevens: '+missing.join(', '));
+    if(one('SELECT id FROM billing_reviews WHERE draft_id=? AND revoked_at IS NULL',b.id))throw Error('Ongeldig: concept is al gecontroleerd');
+    const key=uid(),at=now();run('INSERT INTO billing_reviews VALUES(?,?,?,NULL,?)',key,b.id,at,JSON.stringify({...snapshot,review_id:key,reviewed_at:at}));
+    record(b.action,key);return {ok:true,review_id:key}
+   }
+   case 'billing-draft-reopen':{
+    const review=one('SELECT id FROM billing_reviews WHERE draft_id=? AND revoked_at IS NULL',id(b.id));if(!review)throw Error('Onbekende controle');
+    run('UPDATE billing_reviews SET revoked_at=? WHERE id=?',now(),review.id);record(b.action,review.id);return {ok:true}
+   }
    case 'billing-plan-save':{
     const p=one('SELECT id FROM billing_plans WHERE id=?',id(b.id));if(!p)throw Error('Onbekend servicepakket');
     run('UPDATE billing_plans SET first_cents=?,renewal_cents=? WHERE id=?',money(b.first_cents),money(b.renewal_cents),p.id);record(b.action,p.id);return {ok:true}
@@ -66,6 +113,7 @@ export function billingService(db,{uid,now,today,date,yearEnd,addDays,record}){
    }
    case 'billing-draft-cancel':{
     const d=one("SELECT * FROM billing_drafts WHERE id=? AND status='draft'",id(b.id));if(!d)throw Error('Onbekend concept');
+    if(one('SELECT id FROM billing_reviews WHERE draft_id=? AND revoked_at IS NULL',d.id))throw Error('Ongeldig: heropen de conceptcontrole vóór annuleren');
     if(one("SELECT id FROM billing_periods WHERE previous_id=? AND status='draft'",d.period_id))throw Error('Ongeldig: annuleer eerst de vervolgperiode');
     run("UPDATE billing_drafts SET status='cancelled' WHERE id=?",d.id);run("UPDATE billing_periods SET status='cancelled' WHERE id=?",d.period_id);record(b.action,d.id);return {ok:true}
    }
