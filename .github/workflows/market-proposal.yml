@@ -1,0 +1,59 @@
+name: Marktvoorstel - maak controleerbare PR
+on:
+  workflow_dispatch:
+    inputs:
+      proposal:
+        description: 'JSON-merkvoorstel uit het beheerportaal (alleen openbare marktgegevens)'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: calculator-market-proposal
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/market-proposal.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          repository: fietsserviceid/fiets-inruil-calculator
+          ref: main
+          path: target
+          token: ${{ secrets.TARGET_REPO_PAT }}
+          persist-credentials: false
+      - name: Validate proposal against current calculator
+        env:
+          MARKET_PROPOSAL: ${{ inputs.proposal }}
+        run: |
+          node scripts/market-proposal.mjs target/data.json
+          git -C target diff --check
+          test "$(git -C target diff --name-only)" = data.json
+      - name: Create review PR, never merge automatically
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.TARGET_REPO_PAT }}
+          path: target
+          add-paths: data.json
+          branch: markt/voorstel-${{ github.run_id }}
+          commit-message: 'Marktvoorstel: gecontroleerde merkfactoren'
+          title: 'Marktvoorstel: gecontroleerde merkfactoren'
+          body: |
+            Gegenereerd vanuit Fiets Service ID beheer.
+            Alleen data.json is aangepast. Controleer bronnen en de diff voordat je samenvoegt.
+            Workflow: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          draft: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marktvoorstel-onderbouwing
+          path: market-review.json
+          retention-days: 7
