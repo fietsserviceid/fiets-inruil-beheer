@@ -19,6 +19,7 @@ function keyFrom(p){const v=readFileSync(privateFile(p,128),'utf8').trim();if(!/
 function paths(env,creation=true){
  const dir=privatePath(env.BACKUP_DIR,true),db=creation?privateFile(env.DB_PATH,MAX):null,scratch=privatePath(env.BACKUP_SCRATCH_DIR||(env.DB_PATH&&dirname(env.DB_PATH)),true);
  if(within(dir,scratch)||within(scratch,dir)||(db&&within(db,dir)))throw Error('Gebruik gescheiden database- en back-upmappen');
+ if(db)privatePath(dirname(db),true);
  const keyPath=privateFile(env.BACKUP_KEY_FILE,128);
  if(keyPath&&within(keyPath,dir))throw Error('Bewaar de sleutel apart van back-ups');
  return {dir,db,scratch,key:keyFrom(keyPath)};
