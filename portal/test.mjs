@@ -156,6 +156,23 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.equal(print.status,200);assert.equal(print.headers.get('cache-control'),'no-store');
  assert.match(await print.text(),/CONCEPT – NIET BETALEN/);
  assert.equal(saved.snapshot.exact_mapping.accountant_confirmed,true);
+ assert.equal((await call('/api/action',{action:'billing-test-create',id:first.draft_id,confirmed:false})).status,400);
+ assert.equal((await call('/api/action',{action:'billing-test-create',id:first.draft_id,confirmed:true},false)).status,401);
+ const testDoc=await a({action:'billing-test-create',id:first.draft_id,confirmed:true});
+ assert.match(testDoc.test_number,/^TEST-FSI-[0-9]{4}-000001$/);
+ const repeatedDoc=await a({action:'billing-test-create',id:first.draft_id,confirmed:true});
+ assert.equal(repeatedDoc.already,true);assert.equal(repeatedDoc.id,testDoc.id);
+ const xmlPath='/api/billing/test-xml/'+testDoc.id;
+ assert.equal((await fetch(origin+xmlPath)).status,401);
+ const xmlResponse=await fetch(origin+xmlPath,{headers:{Cookie:cookie}});
+ assert.equal(xmlResponse.status,200);assert.equal(xmlResponse.headers.get('cache-control'),'no-store');
+ const testXml=await xmlResponse.text();
+ assert.ok(testXml.includes('urn:fietsserviceid:internal:test-only:v1'));
+ assert.ok(testXml.includes('>356.95</cbc:PayableAmount>'));
+ assert.ok(testXml.includes('>61.95</cbc:TaxAmount>'));
+ assert.ok(!testXml.includes('Voorbeeldstraat 1'));assert.ok(!testXml.includes('NL91ABNA0417164300'));assert.ok(!testXml.includes('TEST-ONLY'));
+ assert.ok(!testXml.includes('existing@example.invalid'));
+
  assert.equal((await call('/api/action',{action:'billing-draft-review',id:first.draft_id,confirmed:true})).status,400);
  assert.equal((await call('/api/action',{action:'billing-draft-cancel',id:first.draft_id})).status,400);
  await a({action:'billing-profile-save',dealer_id,address:'Gewijzigd testadres',postcode:'1234 AB',city:'Teststad',country:'NL',exact_ref:'TEST-ONLY'});
@@ -165,9 +182,15 @@ test('admin, licenses, devices, market proposals and notices',async t=>{
  assert.deepEqual(updated.reviews.find(x=>x.id===review.review_id),saved);
  await a({action:'billing-draft-reopen',id:first.draft_id});
  assert.equal((await fetch(origin+printPath,{headers:{Cookie:cookie}})).status,404);
+ assert.equal((await fetch(origin+xmlPath,{headers:{Cookie:cookie}})).status,404);
  assert.equal((await call('/api/state')).data.billing.reviews.length,0);
  const checkedAgain=await a({action:'billing-draft-review',id:first.draft_id,confirmed:true});
  assert.notEqual(checkedAgain.review_id,review.review_id);
+ const newTestDoc=await a({action:'billing-test-create',id:first.draft_id,confirmed:true});
+ assert.match(newTestDoc.test_number,/^TEST-FSI-[0-9]{4}-000002$/);
+ assert.equal((await call('/api/state')).data.billing.test_documents.length,2);
+ assert.equal(inspect.prepare('SELECT count(*) AS n FROM billing_test_documents').get().n,2);
+
  assert.equal((await call('/api/state')).data.billing.reviews[0].snapshot.dealer.address,'Gewijzigd testadres');
  assert.equal(inspect.prepare('SELECT count(*) AS n FROM billing_reviews WHERE draft_id=?').get(first.draft_id).n,2);
  assert.equal((await call('/api/action',{action:'billing-draft-review',id:cDraft.draft_id,confirmed:true},false)).status,401);
