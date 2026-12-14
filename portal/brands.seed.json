@@ -1,0 +1,1829 @@
+[
+  {
+    "type": "Ebike",
+    "name": "Advanced Ebike",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Aldo",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Altec",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Amslod",
+    "factor": 0.6,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Antec",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Batavus",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Beixo",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Bergamont",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "BH",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Bikkel",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "B'Twin (Elops)",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Brinckers",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "BSP",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Cannondale",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Centurion",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Conway",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Cortina",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Cube",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Dutch-ID",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Engwe",
+    "factor": 0.7,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Fiido",
+    "factor": 0.7,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Flyer",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Fongers",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Gazelle",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Giant",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Gocycle",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Haibike",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Hercules",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Himo",
+    "factor": 0.7,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Hitway",
+    "factor": 0.7,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Huyser",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Infineum",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Jan Janssen",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Kalkhoff",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Kemp",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "KempStarley",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Kettler",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Koga",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Lapierre",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Lintech",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Lugano",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Merida",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Montego",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Multicycle",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Oxford",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Overig",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Pegasus",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Peugeot",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Popal",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Puch",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "QIO",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "QWIC",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Raleigh",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Rap",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Reany",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "RIH",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Riese & Müller",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Rivel",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Scott",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Sensa",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Sinus",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Smart (ebike)",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Solero",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Specialized",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Sparta",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Starly Bikes",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Stella",
+    "factor": 0.65,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Thorbike",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Tomos",
+    "factor": 0.7,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Trenergy",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Trek",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Union",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Victoria",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Vogue",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Vyber",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Wilier",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Ebike",
+    "name": "Winora",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Aldo",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Alpina",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Batavus",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Bergamont",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "BSP",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "B'Twin (Elops)",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Cortina",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Cube",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Gazelle",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Giant",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Hercules",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Jan Janssen",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Koga",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Lapierre",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Merida",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Orbea",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Overig",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Pegasus",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Pointer",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Popal",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Raleigh",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Sensa",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Scott",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Sparta",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Stevens",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Union",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Victoria",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Stadsfiets",
+    "name": "Vogue",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Aldo",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Batavus",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "BMC",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Cannondale",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Canyon",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Cube",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Focus",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Giant",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Ghost",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Jan Janssen",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Koga",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "KTM",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Lapierre",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Merida",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Orbea",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Overig",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Ridley",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Rose",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Scott",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Sensa",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Specialized",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Stevens",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Trek",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Hybride",
+    "name": "Wilier",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Argon 18",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Basso",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Bianchi",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "BMC",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Bottecchia",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Cannondale",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Canyon",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Cervélo",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Cipollini",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Colnago",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Cube",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "De Rosa",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Factor",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Felt",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Focus",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Fuji",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Giant",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Isaac",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "J. Guillem",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Jan Janssen",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "KTM",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Look",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Merida",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Orbea",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Origine",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Overig",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Pinarello",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Ridley",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Rose",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Scott",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Sensa",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Simplon",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Specialized",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Stevens",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Time",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Triban",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Trek",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Van Nicholas",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Van Rysel",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Vitus",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Wilier",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Racefiets",
+    "name": "Zannata",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Aldo",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Alpina",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Altec",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "B'Twin (Decathlon)",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Loekie",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Overig",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Popal",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Puky",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Volare",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Kinderfiets",
+    "name": "Yipeeh",
+    "factor": 0.75,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "3T",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Bianchi",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "BMC",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Canyon",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Cannondale",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Cervélo",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Cube",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Focus",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Giant",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "GT",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Isaac",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Jan Janssen",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Kona",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Lapierre",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Merida",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Orbea",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Overig",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Ridley",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Santa Cruz",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Salsa",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Scott",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Sensa",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Specialized",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Surly",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Trek",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Van Rysel",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Vitus",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Gravelfiets",
+    "name": "Wilier",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "BMC",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Canyon",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Cannondale",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Cube",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Giant",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Ghost",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "GT",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Kona",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Lapierre",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Merida",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Mondraker",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Norco",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Orbea",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Overig",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Pivot",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Propain",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Rocky Mountain",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Santa Cruz",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Scott",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Specialized",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Stevens",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Trek",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Wilier",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "ATB",
+    "name": "Yeti",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Babboe",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Bakfiets.nl",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Bimas",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Cago",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Cangoo",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Carqon",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Gazelle",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Lovens",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Qivelo",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "SociBike",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Tarran",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Urban Arrow",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Vogue",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Bakfiets",
+    "name": "Overig",
+    "factor": 0.8,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Bulls",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Flyer",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Giant",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Gazelle",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Kalkhoff",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Klever",
+    "factor": 0.95,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Moustache",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Overig",
+    "factor": 0.85,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "QWIC",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Riese & Müller",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Sparta",
+    "factor": 0.9,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Specialized",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Stromer",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  },
+  {
+    "type": "Speedpedelec",
+    "name": "Trek",
+    "factor": 1,
+    "risk": 1,
+    "source": "Bestaande calculator – beleidsfactor, nog niet marktgevalideerd"
+  }
+]
