@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypto';
 import { readFileSync,existsSync,statSync } from 'node:fs';
 import {decodeBase32,matchCounter,recoveryHash} from './mfa.mjs';
+import {installBilling,billingService} from './billing.mjs';
 const env=process.env, dev=env.DEV_HTTP==='1';
 const origin=env.PORTAL_ORIGIN||'http://localhost:8787';
 const calculatorOrigin=env.CALCULATOR_ORIGIN||'https://fietsinruil.fietsserviceid.nl';
@@ -31,7 +32,7 @@ CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,csrf TEXT NOT NULL,expir
 CREATE TABLE IF NOT EXISTS mfa_state(id INTEGER PRIMARY KEY CHECK(id=1),config TEXT NOT NULL,last_counter INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mfa_recovery(digest TEXT PRIMARY KEY,used INTEGER NOT NULL);`);
 // Add metadata columns without discarding existing prototype records.
-for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['dealers','email',"TEXT NOT NULL DEFAULT ''"],['licenses','issued_at','TEXT'],['licenses','kind',"TEXT NOT NULL DEFAULT 'annual' CHECK(kind IN ('annual','trial'))"]]){
+for(const [table,column,definition] of [['dealers','legacy_ref','TEXT'],['dealers','email',"TEXT NOT NULL DEFAULT ''"],['licenses','issued_at','TEXT'],['trial_conversions','starts','TEXT'],['licenses','kind',"TEXT NOT NULL DEFAULT 'annual' CHECK(kind IN ('annual','trial'))"]]){
  if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+definition);
 }
 const q=(sql,...args)=>db.prepare(sql).all(...args), one=(sql,...args)=>db.prepare(sql).get(...args), run=(sql,...args)=>db.prepare(sql).run(...args);
@@ -101,9 +102,11 @@ async function body(req){if(!(req.headers['content-type']||'').startsWith('appli
 const failures=new Map();
 function limit(key,max,windowMs){const t=Date.now();let x=failures.get(key);if(!x||x.until<t)x={count:0,until:t+windowMs};x.count++;failures.set(key,x);return x.count<=max}
 setInterval(()=>{for(const [k,v] of failures)if(v.until<Date.now())failures.delete(k);run('DELETE FROM sessions WHERE expires<?',Date.now())},60000).unref();
-function state(){return {conversions:q('SELECT c.license_id,c.created_at,c.expires,c.price_cents,c.terms,c.seen,d.name AS dealer_name,d.email FROM trial_conversions c JOIN licenses l ON l.id=c.license_id JOIN dealers d ON d.id=l.dealer_id ORDER BY c.created_at DESC'),requests:q("SELECT id,created_at,payload FROM dealer_requests WHERE status='pending' ORDER BY created_at DESC").map(r=>({id:r.id,created_at:r.created_at,...requestPayload(JSON.parse(r.payload))})),dealers:q('SELECT id,name,city,active,legacy_ref,email FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at,kind FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
+function state(){return {billing:billing.state(),conversions:q('SELECT c.license_id,c.created_at,c.expires,c.price_cents,c.terms,c.seen,d.name AS dealer_name,d.email FROM trial_conversions c JOIN licenses l ON l.id=c.license_id JOIN dealers d ON d.id=l.dealer_id ORDER BY c.created_at DESC'),requests:q("SELECT id,created_at,payload FROM dealer_requests WHERE status='pending' ORDER BY created_at DESC").map(r=>({id:r.id,created_at:r.created_at,...requestPayload(JSON.parse(r.payload))})),dealers:q('SELECT id,name,city,active,legacy_ref,email FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at,kind FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')}}
 function addDays(day,days){const d=new Date(date(day)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
 function yearEnd(start){const d=new Date(date(start)+'T12:00:00Z'),month=d.getUTCMonth();d.setUTCFullYear(d.getUTCFullYear()+1);if(d.getUTCMonth()!==month)d.setUTCDate(0);return addDays(d.toISOString().slice(0,10),-1)}
+installBilling(db);
+const billing=billingService(db,{uid,now,today,date,yearEnd,addDays,record});
 function issueLicense(dealer,expires,kind='annual'){
  if(!dealer?.active)throw Error('Kies een actieve dealer');
  if(!['annual','trial'].includes(kind))throw Error('Ongeldig licentietype');
@@ -117,6 +120,7 @@ function issueLicense(dealer,expires,kind='annual'){
 }
 function action(b){return tx(()=>{
  let result={ok:true}; const a=b.action,id=b.id;
+ if(typeof a==='string'&&a.startsWith('billing-'))return billing.action(b);
  switch(a){
  case 'dealer-request-reject':{
   const requestId=str(b.id);if(!one("SELECT id FROM dealer_requests WHERE id=? AND status='pending'",requestId))throw Error('Aanvraag onbekend');
@@ -184,7 +188,7 @@ function convertDealerTrial(b){
   // A registered dealer may convert an expired trial, but never a blocked trial.
   const start=l.expires>=today()?addDays(l.expires,1):today(),exp=yearEnd(start);
   run("UPDATE licenses SET kind='annual',expires=? WHERE id=?",exp,l.id);
-  run('INSERT INTO trial_conversions(license_id,created_at,expires,price_cents,terms) VALUES(?,?,?,?,?)',l.id,now(),exp,TRIAL_OFFER.price_cents,TRIAL_OFFER.terms);
+  run('INSERT INTO trial_conversions(license_id,created_at,expires,price_cents,terms,starts) VALUES(?,?,?,?,?,?)',l.id,now(),exp,TRIAL_OFFER.price_cents,TRIAL_OFFER.terms,start);
   record('dealer-trial-converted',l.id);
   return {ok:true,kind:'annual',expires:exp};
  });
