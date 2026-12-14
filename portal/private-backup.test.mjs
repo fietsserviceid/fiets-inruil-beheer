@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,readdirSync,renameSync,chmodSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createDecipheriv} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createBackup,verifyBackup,backupStatus} from './private-backup.mjs';
@@ -27,6 +27,14 @@ test('encrypted consistent backup, isolated restore check, tamper detection and 
   const p=join(env.BACKUP_DIR,x.id+'.fsi'),enc=readFileSync(p);
   assert.equal(enc.subarray(0,8).toString(),'FSIBAK01');
   assert.ok(!enc.includes(Buffer.from('FICTIEVE GEGEVENS GEEN PRODUCTIE')));
+ // Test-only decryption confirms committed WAL data is actually recoverable.
+ const decoder=createDecipheriv('aes-256-gcm',Buffer.from(readFileSync(env.BACKUP_KEY_FILE,'utf8'),'hex'),enc.subarray(8,20));
+ decoder.setAAD(enc.subarray(0,8));decoder.setAuthTag(enc.subarray(20,36));
+ const check=join(env.BACKUP_SCRATCH_DIR,'test-only.sqlite');
+ writeFileSync(check,Buffer.concat([decoder.update(enc.subarray(36)),decoder.final()]),{mode:0o600});
+ const restored=new DatabaseSync(check,{readOnly:true});
+ try{assert.equal(restored.prepare("SELECT name FROM dealers WHERE id='test'").get().name,'FICTIEVE GEGEVENS GEEN PRODUCTIE');assert.equal(restored.prepare('SELECT count(*) AS n FROM licenses').get().n,1)}finally{restored.close()}
+ for(const n of readdirSync(env.BACKUP_SCRATCH_DIR))rmSync(join(env.BACKUP_SCRATCH_DIR,n));
   let status=backupStatus(env);assert.equal(status.latest.status,'verified');assert.equal(status.history.length,1);assert.equal(status.offsite_verified,false);assert.equal(status.scheduler_verified,false);
   assert.ok(!JSON.stringify(status).includes(dir));assert.ok(!JSON.stringify(status).includes('FICTIEVE GEGEVENS'));
   assert.ok(backupStatus(env,new Date(Date.now()+48*3600000)).attention.includes('ouder'));
