@@ -9,6 +9,7 @@ import {installBilling,billingService} from './billing.mjs';
 import {actionCenter} from './action-center.mjs';
 import {backupStatus} from './private-backup.mjs';
 import {invoicePrint} from './invoice-print.mjs';
+import {installMonitoring,monitoringService,readMonitoringPayload} from './monitoring.mjs';
 const env=process.env, dev=env.DEV_HTTP==='1';
 const origin=env.PORTAL_ORIGIN||'http://localhost:8787';
 const calculatorOrigin=env.CALCULATOR_ORIGIN||'https://fietsinruil.fietsserviceid.nl';
@@ -108,6 +109,9 @@ setInterval(()=>{for(const [k,v] of failures)if(v.until<Date.now())failures.dele
 function state(){const data={billing:billing.state(),conversions:q('SELECT c.license_id,c.created_at,c.expires,c.price_cents,c.terms,c.seen,d.name AS dealer_name,d.email FROM trial_conversions c JOIN licenses l ON l.id=c.license_id JOIN dealers d ON d.id=l.dealer_id ORDER BY c.created_at DESC'),requests:q("SELECT id,created_at,payload FROM dealer_requests WHERE status='pending' ORDER BY created_at DESC").map(r=>({id:r.id,created_at:r.created_at,...requestPayload(JSON.parse(r.payload))})),dealers:q('SELECT id,name,city,active,legacy_ref,email FROM dealers ORDER BY name'),licenses:q('SELECT id,dealer_id,expires,active,issued_at,kind FROM licenses ORDER BY expires'),devices:q('SELECT id,license_id,last_seen FROM devices ORDER BY last_seen DESC'),brands:q('SELECT * FROM brands ORDER BY type,name'),proposals:q('SELECT * FROM proposals ORDER BY rowid DESC'),notices:q('SELECT * FROM notices ORDER BY rowid DESC'),audit:q('SELECT at,action,detail FROM audit ORDER BY id DESC LIMIT 200')};return {...data,action_center:actionCenter(data,today()),backup:backupStatus(env)}}
 function addDays(day,days){const d=new Date(date(day)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
 function yearEnd(start){const d=new Date(date(start)+'T12:00:00Z'),month=d.getUTCMonth();d.setUTCFullYear(d.getUTCFullYear()+1);if(d.getUTCMonth()!==month)d.setUTCDate(0);return addDays(d.toISOString().slice(0,10),-1)}
+installMonitoring(db);
+const monitoring=monitoringService(db,{enabled:env.MONITORING_ENABLED==='1',today});
+setInterval(()=>{try{monitoring.cleanup()}catch{}},3600000).unref();
 installBilling(db);
 const billing=billingService(db,{uid,now,today,date,yearEnd,addDays,record});
 function issueLicense(dealer,expires,kind='annual'){
@@ -209,6 +213,14 @@ const server=http.createServer(async(req,res)=>{
  const cors=req.headers.origin===calculatorOrigin?{'Access-Control-Allow-Origin':calculatorOrigin,'Vary':'Origin'}:{};
  try{
  if((path==='/api/license/check'||path==='/api/dealer/request'||path==='/api/license/convert-trial')&&method==='OPTIONS'){if(!cors['Access-Control-Allow-Origin'])return reply(res,403,{error:'Origin'});res.writeHead(204,{...cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type'});return res.end()}
+ if(path==='/api/monitoring/count'&&method==='POST'){
+  if(req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});
+  if(!monitoring.enabled)return reply(res,503,{error:'Statistieken uitgeschakeld'},cors);
+  if(req.headers['sec-gpc']==='1'||req.headers.dnt==='1'){res.writeHead(204,{'Cache-Control':'no-store',...cors});return res.end()}
+  const status=monitoring.accept(await readMonitoringPayload(req));
+  if(status===200){res.writeHead(204,{'Cache-Control':'no-store',...cors});return res.end()}
+  return reply(res,status,{error:'Telling niet verwerkt'},cors);
+ }
  if(path==='/api/dealer/request'&&method==='POST'){
   if(req.headers.origin!==calculatorOrigin)return reply(res,403,{error:'Origin'});
   if(!limit('dealer-request:'+ip,6,3600000)||!limit('dealer-request-global',80,86400000))return reply(res,429,{error:'Te veel verzoeken'},cors);
@@ -233,6 +245,7 @@ const server=http.createServer(async(req,res)=>{
   return reply(res,200,{csrf:login.csrf},{'Set-Cookie':cookies(login.raw,28800)})
  }
  const sess=session(req);if(!sess)return reply(res,401,{error:'Aanmelden vereist'});
+ if(method==='GET'&&path==='/api/monitoring')return reply(res,200,monitoring.snapshot());
  if(method==='GET'&&/^\/api\/billing\/print\/[a-f0-9]{32}$/.test(path)){
   const snapshot=billing.reviewSnapshot(path.split('/').at(-1));
   if(!snapshot)return reply(res,404,{error:'Gecontroleerd concept niet gevonden'});

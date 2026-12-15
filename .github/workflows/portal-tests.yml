@@ -1,7 +1,7 @@
 name: Centraal beheer - tests
 on:
   push:
-    branches: [centraal-beheer-v1, centraal-beheer-mfa-migratie, centraal-servicepakketten-facturatie]
+    branches: [centraal-beheer-v1, centraal-beheer-mfa-migratie, centraal-servicepakketten-facturatie, centraal-beheer-monitoring]
     paths: ['portal/**', '.github/workflows/portal-tests.yml']
   workflow_dispatch:
 permissions:
@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --check portal/server.mjs && node --check portal/billing.mjs
-      - run: node --test portal/test.mjs portal/security.test.mjs portal/private-backup.test.mjs
+      - run: node --test portal/test.mjs portal/security.test.mjs portal/private-backup.test.mjs portal/monitoring.test.mjs
   billing-browser:
     if: github.ref == 'refs/heads/centraal-servicepakketten-facturatie'
     runs-on: ubuntu-24.04
